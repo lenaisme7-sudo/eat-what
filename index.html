@@ -1,0 +1,1681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF6F0">
+    <title>懒羊羊 · 躺着决定今天吃什么</title>
+    <!-- ================================================================
+        纯原生零依赖单文件版（HTML + CSS + JS，无需外部 CDN，国内网络秒开）
+
+        【公开演示模式｜默认启用】
+          为保护隐私，本仓库已移除高德 API Key。未配置 Key 时：
+          - 默认打开纯本地「美食大转盘」
+          - 切换至「摇周边店铺」会自动使用内置模拟数据演示完整筛选、品牌去重与抽取流程
+
+        【启用真实高德 LBS 定位搜索】
+          拉取到本地后，拉到文件底部脚本，将 AMAP_KEY 和 AMAP_SECURITY_CODE
+          替换为你自己在高德开放平台申请的 Web端(JS API) 密钥即可。
+        ================================================================ -->
+    <style>
+        :root {
+            --bg-paper: #FAF6F0;
+            --bg-card: #FFFDF9;
+            --bg-warm: #FFF3D6;
+            --bg-sage: #EDF1E4;
+            --ink: #2C2C2C;
+            --brown: #4A3018;
+            --gold: #E9B949;
+            --meituan: #FFC300;
+            --eleme: #0C8CFF;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+            color: var(--ink);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            background-color: var(--bg-paper);
+            background-image: radial-gradient(rgba(44, 44, 44, 0.08) 1px, transparent 1px);
+            background-size: 14px 14px;
+        }
+
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border: none;
+            background: none;
+            padding: 0;
+            color: inherit;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        h1, h2, p {
+            margin: 0;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* 主容器：移动端一屏适配 + 桌面端居中手帐栏 */
+        .app-shell {
+            max-width: 448px;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            border-left: 3px solid var(--ink);
+            border-right: 3px solid var(--ink);
+            background: transparent;
+        }
+
+        @media (max-width: 454px) {
+            .app-shell {
+                border-left: none;
+                border-right: none;
+            }
+        }
+
+        /* 顶部吸顶区 */
+        .top-sticky {
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+
+        .app-header {
+            background-color: var(--brown);
+            color: var(--bg-paper);
+            border-bottom: 3px solid var(--ink);
+            padding: 16px 20px;
+            text-align: center;
+        }
+
+        .header-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .header-emoji {
+            font-size: 26px;
+            line-height: 1;
+            display: inline-block;
+        }
+
+        .header-title {
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+
+        .header-sub {
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: 0.2em;
+            color: var(--gold);
+            margin-top: 4px;
+        }
+
+        /* 双模式切换条 */
+        .mode-bar {
+            background-color: var(--bg-paper);
+            border-bottom: 3px solid var(--ink);
+            padding: 10px 16px;
+        }
+
+        .mode-switch {
+            display: flex;
+            gap: 8px;
+            padding: 4px;
+            background-color: var(--bg-card);
+            border: 3px solid var(--ink);
+            border-radius: 16px 10px 18px 12px;
+            box-shadow: 3px 3px 0 var(--ink);
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 10px 8px;
+            font-size: 14px;
+            font-weight: 900;
+            border-radius: 12px 7px 14px 9px;
+            color: rgba(44, 44, 44, 0.5);
+            transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+        }
+
+        .mode-btn:hover {
+            background-color: var(--bg-warm);
+        }
+
+        .mode-btn.active {
+            background-color: var(--brown);
+            color: var(--bg-paper);
+            box-shadow: 2px 2px 0 var(--ink);
+        }
+
+        .mode-btn:active {
+            transform: translate(2px, 2px);
+        }
+
+        /* 主体内容区 */
+        .main-pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            padding: 20px;
+            animation: fadeIn 0.26s ease;
+        }
+
+        .section-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: 900;
+        }
+
+        .section-tip {
+            font-size: 11px;
+            font-weight: 900;
+            color: rgba(44, 44, 44, 0.42);
+        }
+
+        /* 手帐卡片 */
+        .card {
+            background-color: var(--bg-card);
+            border: 3px solid var(--ink);
+            border-radius: 22px 10px 24px 12px;
+            box-shadow: 4px 4px 0 var(--ink);
+            padding: 16px;
+        }
+
+        /* 演示提示条 & 容错提示条 */
+        .demo-banner {
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1.65;
+            background-color: var(--bg-warm);
+            border: 2px solid var(--ink);
+            border-radius: 12px 7px 14px 9px;
+            box-shadow: 3px 3px 0 var(--ink);
+            padding: 10px 12px;
+        }
+
+        .demo-banner strong {
+            font-weight: 900;
+        }
+
+        .notice-banner {
+            font-size: 11px;
+            font-weight: 900;
+            line-height: 1.6;
+            background-color: var(--bg-sage);
+            border: 2px solid var(--ink);
+            border-radius: 12px 7px 14px 9px;
+            box-shadow: 3px 3px 0 var(--ink);
+            padding: 10px 12px;
+            animation: fadeIn 0.25s ease;
+        }
+
+        /* 分类 Tag 横向滚动 */
+        .cat-scroll {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 6px;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        .cat-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        .cat-btn {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            font-size: 14px;
+            font-weight: 900;
+            background-color: var(--bg-card);
+            color: var(--ink);
+            border: 3px solid var(--ink);
+            border-radius: 14px 8px 16px 9px;
+            box-shadow: 3px 3px 0 var(--ink);
+            transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+        }
+
+        .cat-btn:hover {
+            background-color: var(--bg-warm);
+        }
+
+        .cat-btn.active {
+            background-color: var(--brown);
+            color: var(--bg-paper);
+        }
+
+        .cat-btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: none;
+        }
+
+        /* 状态卡内部排版 */
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-row.align-top {
+            align-items: flex-start;
+        }
+
+        .status-emoji {
+            font-size: 30px;
+            line-height: 1;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+
+        .status-body {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .status-title {
+            font-size: 14px;
+            font-weight: 900;
+            line-height: 1.4;
+        }
+
+        .status-sub {
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(44, 44, 44, 0.52);
+            margin-top: 4px;
+            line-height: 1.55;
+        }
+
+        .status-sub.truncate {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .status-meta {
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(44, 44, 44, 0.38);
+            margin-top: 4px;
+            line-height: 1.5;
+        }
+
+        .status-meta.highlight {
+            color: var(--brown);
+        }
+
+        .btn-gold {
+            width: 100%;
+            margin-top: 12px;
+            padding: 13px 16px;
+            background-color: var(--gold);
+            color: var(--ink);
+            border: 3px solid var(--ink);
+            border-radius: 16px 9px 18px 11px;
+            box-shadow: 4px 4px 0 var(--ink);
+            font-size: 15px;
+            font-weight: 900;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .btn-gold:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .btn-sub {
+            flex: 1;
+            padding: 10px 8px;
+            font-size: 12px;
+            font-weight: 900;
+            border: 3px solid var(--ink);
+            border-radius: 14px 8px 16px 9px;
+            box-shadow: 3px 3px 0 var(--ink);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .btn-sub.paper {
+            background-color: var(--bg-paper);
+        }
+
+        .btn-sub.card-bg {
+            background-color: var(--bg-card);
+        }
+
+        .btn-sub:active {
+            transform: translate(2px, 2px);
+            box-shadow: none;
+        }
+
+        /* 美食大转盘滚动橱窗 */
+        .reel-box {
+            background-color: var(--bg-paper);
+            border: 3px solid var(--ink);
+            border-radius: 18px 10px 20px 12px;
+            box-shadow: 3px 3px 0 var(--ink);
+            padding: 20px 0;
+            overflow: hidden;
+            text-align: center;
+        }
+
+        .reel-box.rolling {
+            filter: blur(0.7px);
+        }
+
+        .reel-side {
+            font-size: 12px;
+            font-weight: 900;
+            color: rgba(44, 44, 44, 0.25);
+            padding: 0 16px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-height: 18px;
+        }
+
+        .reel-current {
+            font-size: 30px;
+            font-weight: 900;
+            color: var(--ink);
+            margin: 12px 0;
+            padding: 0 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.25;
+            transition: color 0.15s ease;
+        }
+
+        .reel-box.rolling .reel-current {
+            color: var(--brown);
+        }
+
+        .reel-foot {
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(44, 44, 44, 0.42);
+            margin-top: 12px;
+        }
+
+        /* 圆形主操作按钮区 */
+        .action-center {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px 0;
+        }
+
+        .big-circle-btn {
+            width: 224px;
+            height: 224px;
+            border-radius: 9999px;
+            background-color: var(--brown);
+            color: var(--bg-paper);
+            border: 4px solid var(--ink);
+            box-shadow: 8px 8px 0 var(--ink);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 16px;
+            transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+        }
+
+        .big-circle-btn:hover:not(:disabled) {
+            transform: rotate(-3deg) scale(1.02);
+        }
+
+        .big-circle-btn.wheel-hover:hover:not(:disabled) {
+            transform: rotate(5deg) scale(1.02);
+        }
+
+        .big-circle-btn:active:not(:disabled) {
+            transform: translate(5px, 5px);
+            box-shadow: 3px 3px 0 var(--ink);
+        }
+
+        .big-circle-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .big-emoji {
+            font-size: 56px;
+            line-height: 1;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+
+        .big-title {
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+        }
+
+        .big-sub {
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(250, 246, 240, 0.65);
+            margin-top: 8px;
+            padding: 0 12px;
+            line-height: 1.5;
+        }
+
+        .center-hint {
+            margin-top: 24px;
+            font-size: 11px;
+            font-weight: 900;
+            color: rgba(44, 44, 44, 0.45);
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        /* 页脚虚线 */
+        .app-footer {
+            text-align: center;
+            padding-bottom: 8px;
+        }
+
+        .tape-line {
+            height: 3px;
+            margin-bottom: 12px;
+            background-image: linear-gradient(to right, var(--ink) 55%, transparent 0%);
+            background-size: 14px 3px;
+            background-repeat: repeat-x;
+            opacity: 0.3;
+        }
+
+        .footer-text {
+            font-size: 10px;
+            font-weight: 700;
+            color: rgba(44, 44, 44, 0.38);
+            line-height: 1.6;
+        }
+
+        /* 全屏结果弹窗（纯 CSS 氛围背景，零外部图片依赖） */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(233, 185, 73, 0.28), transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(168, 92, 36, 0.34), transparent 50%),
+                radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(160deg, #2B1C10 0%, #1F1814 55%, #2D2118 100%);
+            background-size: 100% 100%, 100% 100%, 16px 16px, 100% 100%;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 20;
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--bg-paper);
+            color: var(--ink);
+            border: 3px solid var(--ink);
+            border-radius: 12px 7px 14px 8px;
+            box-shadow: 3px 3px 0 var(--ink);
+            font-size: 16px;
+            font-weight: 900;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .modal-close:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        .modal-content {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            max-width: 384px;
+            text-align: center;
+            color: #FFFFFF;
+            animation: popIn 0.42s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .modal-kicker {
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: 0.25em;
+            color: var(--gold);
+        }
+
+        .modal-name {
+            font-size: 34px;
+            font-weight: 900;
+            line-height: 1.25;
+            margin-top: 16px;
+            word-break: break-word;
+            text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+        }
+
+        .modal-badge {
+            display: inline-block;
+            margin-top: 16px;
+            background-color: var(--gold);
+            color: var(--ink);
+            border: 3px solid var(--ink);
+            border-radius: 14px 8px 16px 10px;
+            box-shadow: 4px 4px 0 var(--ink);
+            padding: 8px 16px;
+            font-size: 14px;
+            font-weight: 900;
+        }
+
+        .modal-address {
+            margin-top: 12px;
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.72);
+            line-height: 1.6;
+            padding: 0 8px;
+        }
+
+        .modal-actions {
+            margin-top: 32px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .btn-meituan {
+            width: 100%;
+            background-color: var(--meituan);
+            color: var(--ink);
+            border: 3px solid var(--ink);
+            border-radius: 18px 10px 20px 12px;
+            box-shadow: 5px 5px 0 var(--ink);
+            padding: 15px 16px;
+            font-size: 17px;
+            font-weight: 900;
+            word-break: break-word;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .btn-eleme {
+            width: 100%;
+            background-color: var(--eleme);
+            color: #FFFFFF;
+            border: 3px solid var(--ink);
+            border-radius: 18px 10px 20px 12px;
+            box-shadow: 5px 5px 0 var(--ink);
+            padding: 15px 16px;
+            font-size: 17px;
+            font-weight: 900;
+            word-break: break-word;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .btn-meituan:active, .btn-eleme:active {
+            transform: translate(3px, 3px);
+            box-shadow: none;
+        }
+
+        .btn-reroll {
+            width: 100%;
+            background-color: rgba(255, 255, 255, 0.15);
+            color: #FFFFFF;
+            border: 3px solid rgba(255, 255, 255, 0.8);
+            border-radius: 18px 10px 20px 12px;
+            padding: 12px 16px;
+            font-size: 14px;
+            font-weight: 900;
+            backdrop-filter: blur(4px);
+            transition: transform 0.12s ease;
+        }
+
+        .btn-reroll:active {
+            transform: translate(2px, 2px);
+        }
+
+        .btn-copy {
+            margin-top: 16px;
+            font-size: 11px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.65);
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            text-decoration-thickness: 2px;
+        }
+
+        /* 底部轻提示 */
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: 40px;
+            transform: translateX(-50%);
+            z-index: 60;
+            max-width: 85%;
+            background-color: var(--ink);
+            color: var(--bg-paper);
+            border: 3px solid var(--ink);
+            border-radius: 14px 8px 16px 10px;
+            box-shadow: 4px 4px 0 var(--brown);
+            padding: 12px 16px;
+            font-size: 12px;
+            font-weight: 900;
+            line-height: 1.55;
+            animation: fadeIn 0.22s ease;
+        }
+
+        /* 动效 */
+        .wobble { animation: wobble 3s ease-in-out infinite; }
+        @keyframes wobble {
+            0%, 100% { transform: rotate(-6deg); }
+            50% { transform: rotate(6deg); }
+        }
+
+        .breathe { animation: breathe 2.6s ease-in-out infinite; }
+        @keyframes breathe {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+
+        .shaking { animation: shaking 0.5s linear infinite; }
+        @keyframes shaking {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-6px, 2px) rotate(-4deg); }
+            75% { transform: translate(6px, -2px) rotate(4deg); }
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.75) rotate(-4deg); opacity: 0; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+
+        <!-- ==================== 顶部：标题 + 双模式切换 ==================== -->
+        <div class="top-sticky">
+            <header class="app-header">
+                <div class="header-title-row">
+                    <span class="header-emoji wobble">🐑</span>
+                    <h1 class="header-title">懒羊羊</h1>
+                </div>
+                <p class="header-sub">躺着也别纠结吃啥</p>
+            </header>
+
+            <div class="mode-bar">
+                <div class="mode-switch">
+                    <button id="tab-wheel" class="mode-btn active" type="button">🎡 美食大转盘</button>
+                    <button id="tab-nearby" class="mode-btn" type="button">📍 摇周边店铺</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 模式一：美食大转盘（默认入口，纯本地） ==================== -->
+        <main id="pane-wheel" class="main-pane">
+            <section>
+                <div class="section-head">
+                    <h2 class="section-title">🎡 今天想吃哪一口</h2>
+                    <span class="section-tip">不用定位 · 纯本地</span>
+                </div>
+
+                <div class="card">
+                    <div id="reel-box" class="reel-box">
+                        <p id="reel-prev" class="reel-side">—</p>
+                        <p id="reel-current" class="reel-current">—</p>
+                        <p id="reel-next" class="reel-side">—</p>
+                    </div>
+                    <p id="wheel-count-tip" class="reel-foot">100 个品类，摇到什么都去吃</p>
+                </div>
+            </section>
+
+            <section class="action-center">
+                <button id="btn-wheel-spin" class="big-circle-btn wheel-hover breathe" type="button">
+                    <span id="wheel-btn-emoji" class="big-emoji">🎲</span>
+                    <span id="wheel-btn-title" class="big-title">摇个想吃的</span>
+                    <span id="wheel-btn-sub" class="big-sub">羊羊从 100 个品类里随手一指</span>
+                </button>
+                <p class="center-hint">不想研究店名的时候，就用这个</p>
+            </section>
+
+            <footer class="app-footer">
+                <div class="tape-line"></div>
+                <p class="footer-text">转盘品类是本地内置清单 · 不联网也能摇</p>
+            </footer>
+        </main>
+
+        <!-- ==================== 模式二：摇周边店铺 ==================== -->
+        <main id="pane-nearby" class="main-pane hidden">
+            <!-- 公开演示模式提示条 -->
+            <div id="demo-banner" class="demo-banner hidden">
+                <strong>🧪 公开演示模式：</strong>为保护隐私已脱敏高德 Key，当前使用内置模拟 POI 演示完整分类筛选、同品牌去重与随机决策流程。按 README 说明在本地填入自己的高德 Key 即可启用真实 LBS 搜索。
+            </div>
+
+            <!-- 分类 Tag -->
+            <section>
+                <div class="section-head">
+                    <h2 class="section-title">今天想吃点</h2>
+                    <span class="section-tip">点一下换关键词</span>
+                </div>
+                <div id="category-list" class="cat-scroll"></div>
+            </section>
+
+            <!-- 状态卡 -->
+            <section id="status-card" class="card"></section>
+
+            <!-- 中性容错提示 -->
+            <p id="notice-banner" class="notice-banner hidden"></p>
+
+            <!-- 摇一摇主按钮 -->
+            <section class="action-center">
+                <button id="btn-nearby-shake" class="big-circle-btn breathe" type="button">
+                    <span class="big-emoji">🎲</span>
+                    <span class="big-title">摇一家具体店铺</span>
+                    <span class="big-sub">羊羊随机帮你挑，挑完直接跳外卖</span>
+                </button>
+                <p id="nearby-hint" class="center-hint">还没定位也能直接摇，羊羊会先带你去拿位置</p>
+            </section>
+
+            <footer class="app-footer">
+                <div class="tape-line"></div>
+                <p id="nearby-footer-text" class="footer-text">店铺数据来自高德地图实时 POI · 纯前端运行，不登录、不存数据</p>
+            </footer>
+        </main>
+    </div>
+
+    <!-- ==================== 结果弹窗 ==================== -->
+    <div id="result-modal" class="modal-overlay hidden">
+        <button id="btn-modal-close" class="modal-close" type="button" aria-label="关闭">✕</button>
+
+        <div id="modal-content" class="modal-content">
+            <p id="modal-kicker" class="modal-kicker">🎡 转盘停在</p>
+            <h2 id="modal-name" class="modal-name"></h2>
+            <p id="modal-badge" class="modal-badge"></p>
+            <p id="modal-address" class="modal-address hidden"></p>
+
+            <div class="modal-actions">
+                <button id="btn-meituan" class="btn-meituan" type="button"></button>
+                <button id="btn-eleme" class="btn-eleme" type="button"></button>
+                <button id="btn-reroll" class="btn-reroll" type="button"></button>
+            </div>
+
+            <button id="btn-copy" class="btn-copy" type="button">没唤起 APP？点这里复制名字</button>
+        </div>
+    </div>
+
+    <!-- ==================== 轻提示 ==================== -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script>
+        // ==================================================================
+        // 高德地图配置（公开仓库已脱敏）
+        // ⚠️ 本地运行时，将下面两项替换为你自己的配置：
+        //    高德开放平台控制台 → 应用管理 → 创建 Web端(JS API) Key 与安全密钥
+        //    保持默认占位符时，页面会自动启用「公开演示模式」（本地模拟 POI 数据）
+        // ==================================================================
+        const AMAP_KEY = 'YOUR_AMAP_KEY'
+        const AMAP_SECURITY_CODE = 'YOUR_AMAP_SECURITY_CODE'
+
+        const IS_DEMO_MODE =
+            !AMAP_KEY || AMAP_KEY === 'YOUR_AMAP_KEY' ||
+            !AMAP_SECURITY_CODE || AMAP_SECURITY_CODE === 'YOUR_AMAP_SECURITY_CODE'
+
+        const SEARCH_RADIUS = 6000
+        const PAGE_SIZE = 50
+        const MAX_PAGES = 5
+        const DEDUPE_BY_BRAND = true
+        const WHEEL_DURATION = 3000
+
+        if (!IS_DEMO_MODE) {
+            window._AMapSecurityConfig = { securityJsCode: AMAP_SECURITY_CODE }
+        }
+
+        let amapLoadingPromise = null
+        function loadAMap(plugins = ['AMap.PlaceSearch']) {
+            if (window.AMap) {
+                if (!plugins.length) return Promise.resolve(window.AMap)
+                return new Promise((resolve) => window.AMap.plugin(plugins, () => resolve(window.AMap)))
+            }
+            if (amapLoadingPromise) return amapLoadingPromise
+            amapLoadingPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script')
+                script.src = `https://webapi.amap.com/maps?v=2.0&key=${AMAP_KEY}&plugin=${plugins.join(',')}`
+                script.async = true
+                script.onload = () => {
+                    window.AMap ? resolve(window.AMap) : reject(new Error('高德地图脚本加载了但没初始化，检查一下 Key 是否有效'))
+                }
+                script.onerror = () => {
+                    amapLoadingPromise = null
+                    reject(new Error('高德地图脚本加载失败，检查一下网络后重试'))
+                }
+                document.head.appendChild(script)
+            })
+            return amapLoadingPromise
+        }
+
+        // ==================================================================
+        // 分类配置
+        // ==================================================================
+        const CATEGORIES = [
+            { key: 'all', label: '全部', emoji: '🍽️', type: '050000', keywords: [] },
+            { key: 'noodle', label: '粉面', emoji: '🍜', type: '050000', keywords: ['面馆', '米线', '米粉'] },
+            { key: 'fastfood', label: '快餐', emoji: '🍔', type: '050300', keywords: [] },
+            { key: 'light', label: '轻食', emoji: '🥗', type: '050000', keywords: ['轻食', '沙拉'] },
+            { key: 'milktea', label: '奶茶', emoji: '🧋', type: '050000', keywords: ['奶茶', '茶饮'] }
+        ]
+
+        // ==================================================================
+        // 公开演示模式模拟 POI（含同品牌分店，完整演示品牌去重能力）
+        // ==================================================================
+        const DEMO_SHOPS = [
+            { id: 'demo-1', name: '陈香贵兰州牛肉面(科兴科学园店)', address: '演示地址 · 科技园中区科苑路 15 号', distance: 320, categories: ['all', 'noodle'] },
+            { id: 'demo-2', name: '陈香贵兰州牛肉面(万象天地店)', address: '演示地址 · 深南大道 9668 号', distance: 1450, categories: ['all', 'noodle'] },
+            { id: 'demo-3', name: '肥韬香港金牌茶餐厅(软件基地店)', address: '演示地址 · 海天二路 19 号', distance: 480, categories: ['all'] },
+            { id: 'demo-4', name: '霸王茶姬(高新园地铁站店)', address: '演示地址 · 铜鼓路大冲商务中心', distance: 260, categories: ['all', 'milktea'] },
+            { id: 'demo-5', name: '霸王茶姬(海岸城购物中心店)', address: '演示地址 · 文心五路 33 号', distance: 2100, categories: ['all', 'milktea'] },
+            { id: 'demo-6', name: '麦当劳(科技园南区餐厅)', address: '演示地址 · 高新南一道 8 号', distance: 390, categories: ['all', 'fastfood'] },
+            { id: 'demo-7', name: '麦当劳(后海汇店)', address: '演示地址 · 后海滨路 3288 号', distance: 1850, categories: ['all', 'fastfood'] },
+            { id: 'demo-8', name: 'Wagas沃歌斯(万象天地店)', address: '演示地址 · 粤海街道深南大道旁', distance: 620, categories: ['all', 'light'] },
+            { id: 'demo-9', name: 'Wagas沃歌斯(来福士广场店)', address: '演示地址 · 南海大道 2163 号', distance: 2400, categories: ['all', 'light'] },
+            { id: 'demo-10', name: '阿甘锅盔·荆州锅盔(科苑店)', address: '演示地址 · 科苑南路 2666 号', distance: 510, categories: ['all', 'fastfood'] },
+            { id: 'demo-11', name: '谭仔米线(南山中心店)', address: '演示地址 · 粤海街道海德三道', distance: 780, categories: ['all', 'noodle'] },
+            { id: 'demo-12', name: '超能鹿战队减脂餐(科技园店)', address: '演示地址 · 科发路 2 号', distance: 430, categories: ['all', 'light'] },
+            { id: 'demo-13', name: '喜茶(科兴科学园GO店)', address: '演示地址 · 科苑路 15 号 B 栋', distance: 350, categories: ['all', 'milktea'] },
+            { id: 'demo-14', name: '塔斯汀中国汉堡(西丽店)', address: '演示地址 · 留仙大道 1183 号', distance: 1120, categories: ['all', 'fastfood'] },
+            { id: 'demo-15', name: '老碗会陕西手工面(高新园店)', address: '演示地址 · 科技中二路 18 号', distance: 690, categories: ['all', 'noodle'] },
+            { id: 'demo-16', name: '茉莉奶白(后海店)', address: '演示地址 · 登良路 26 号', distance: 940, categories: ['all', 'milktea'] },
+            { id: 'demo-17', name: '费大厨辣椒炒肉(海岸城店)', address: '演示地址 · 文心五路 33 号 5 楼', distance: 1680, categories: ['all'] },
+            { id: 'demo-18', name: 'FOODBOWL超级碗(南山店)', address: '演示地址 · 创业路 1777 号', distance: 870, categories: ['all', 'light'] }
+        ]
+
+        // ==================================================================
+        // 美食大转盘：100 个高频品类（纯本地）
+        // ==================================================================
+        const FOOD_IDEAS = [
+            '奶茶', '麻辣烫', '炸鸡', '螺蛳粉', '烧烤', '汉堡', '酸辣粉', '米线', '炸串', '水果捞',
+            '烤冷面', '麻辣香锅', '花甲粉', '炸鸡排', '冒菜', '寿司', '鸭脖', '烤串', '杨枝甘露', '小火锅',
+            '重庆小面', '韩式炸鸡', '卤味', '披萨', '土豆粉', '关东煮', '鸡米花', '热干面', '臭豆腐', '柠檬茶',
+            '麻辣拌', '过桥米线', '烤肉', '锅贴', '冰粉', '新疆炒米粉', '盐酥鸡', '意面', '凉皮', '串串香',
+            '花甲', '炸鸡架', '云吞', '砂锅米线', '小龙虾', '咖啡', '鸡锁骨', '炒河粉', '肉夹馍', '章鱼小丸子',
+            '轻食沙拉', '烤鱼', '凉面', '卤鸡爪', '三明治', '馄饨', '炒米粉', '紫菜包饭', '生煎', '油泼面',
+            '宽粉', '烤肠', '炸酥肉', '热狗', '日式拉面', '牛蛙', '凉菜', '果茶', '炒面', '小笼包',
+            '锡纸花甲粉', '韩式年糕', '炸鸡柳', '饺子', '烤面筋', '炒花甲', '甜品蛋糕', '鸡胸肉沙拉', '咖喱鱼蛋', '兰州牛肉面',
+            '狼牙土豆', '炸年糕', '冰淇淋', '炒田螺', '烧仙草', '生蚝', '刀削面', '拌面', '芝士年糕', '扇贝',
+            '桂林米粉', '抄手', '煎饼果子', '炸酱面', '湖南米粉', '铁板鱿鱼', '手抓饼', '鸡蛋灌饼', '旋转小火锅', '炸鸡汉堡'
+        ]
+
+        // ==================================================================
+        // 工具函数
+        // ==================================================================
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;')
+        }
+
+        function distanceBetweenMeters(a, b) {
+            const earthRadius = 6371000
+            const toRad = (deg) => (deg * Math.PI) / 180
+            const dLat = toRad(b.lat - a.lat)
+            const dLng = toRad(b.lng - a.lng)
+            const lat1 = toRad(a.lat)
+            const lat2 = toRad(b.lat)
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2
+            return 2 * earthRadius * Math.asin(Math.sqrt(h))
+        }
+
+        function formatDistance(meters) {
+            if (typeof meters !== 'number' || Number.isNaN(meters)) return '附近'
+            return meters < 1000 ? `${Math.round(meters)} 米` : `${(meters / 1000).toFixed(1)} 公里`
+        }
+
+        function toLngLatObj(location) {
+            if (!location) return null
+            if (typeof location.lng === 'number' && typeof location.lat === 'number') {
+                return { lng: location.lng, lat: location.lat }
+            }
+            if (typeof location === 'string' && location.includes(',')) {
+                const [lng, lat] = location.split(',').map(Number)
+                if (!Number.isNaN(lng) && !Number.isNaN(lat)) return { lng, lat }
+            }
+            return null
+        }
+
+        function brandKey(rawName) {
+            let name = (rawName || '').trim()
+            name = name.replace(/[（(【\[][^）)】\]]*[）)】\]]/g, '')
+            name = name.replace(/[·・\-—–][^·・\-—–]*店$/, '')
+            name = name.replace(/(直营店|加盟店|连锁店|旗舰店|概念店|体验店|分店|门店|店|餐厅)$/, '')
+            return name.replace(/[\s·・\-—–]/g, '').toLowerCase()
+        }
+
+        // ==================================================================
+        // 应用状态
+        // ==================================================================
+        const state = {
+            mode: 'wheel',
+            activeCategoryKey: 'all',
+            userLocation: null,
+            located: false,
+            shops: [],
+            searchedLabel: '',
+            busy: false,
+            busyText: '',
+            searchSeq: 0,
+            loadingMore: false,
+            totalCount: 0,
+            dedupedCount: 0,
+            errorText: '',
+            noticeText: '',
+            showResult: false,
+            picked: {},
+            lastPickedId: '',
+            wheelPool: FOOD_IDEAS.slice(),
+            wheelIndex: Math.floor(Math.random() * FOOD_IDEAS.length),
+            wheelPick: '',
+            lastWheelPick: '',
+            rolling: false,
+            rollTimer: null,
+            appTimer: null,
+            toastTimer: null
+        }
+
+        // DOM 引用
+        const el = {
+            tabWheel: document.getElementById('tab-wheel'),
+            tabNearby: document.getElementById('tab-nearby'),
+            paneWheel: document.getElementById('pane-wheel'),
+            paneNearby: document.getElementById('pane-nearby'),
+            demoBanner: document.getElementById('demo-banner'),
+            categoryList: document.getElementById('category-list'),
+            statusCard: document.getElementById('status-card'),
+            noticeBanner: document.getElementById('notice-banner'),
+            btnNearbyShake: document.getElementById('btn-nearby-shake'),
+            nearbyHint: document.getElementById('nearby-hint'),
+            nearbyFooterText: document.getElementById('nearby-footer-text'),
+            reelBox: document.getElementById('reel-box'),
+            reelPrev: document.getElementById('reel-prev'),
+            reelCurrent: document.getElementById('reel-current'),
+            reelNext: document.getElementById('reel-next'),
+            wheelCountTip: document.getElementById('wheel-count-tip'),
+            btnWheelSpin: document.getElementById('btn-wheel-spin'),
+            wheelBtnEmoji: document.getElementById('wheel-btn-emoji'),
+            wheelBtnTitle: document.getElementById('wheel-btn-title'),
+            wheelBtnSub: document.getElementById('wheel-btn-sub'),
+            resultModal: document.getElementById('result-modal'),
+            modalContent: document.getElementById('modal-content'),
+            btnModalClose: document.getElementById('btn-modal-close'),
+            modalKicker: document.getElementById('modal-kicker'),
+            modalName: document.getElementById('modal-name'),
+            modalBadge: document.getElementById('modal-badge'),
+            modalAddress: document.getElementById('modal-address'),
+            btnMeituan: document.getElementById('btn-meituan'),
+            btnEleme: document.getElementById('btn-eleme'),
+            btnReroll: document.getElementById('btn-reroll'),
+            btnCopy: document.getElementById('btn-copy'),
+            toast: document.getElementById('toast')
+        }
+
+        function getActiveCategory() {
+            return CATEGORIES.find((c) => c.key === state.activeCategoryKey) || CATEGORIES[0]
+        }
+
+        function getResultName() {
+            return state.mode === 'wheel' ? state.wheelPick : (state.picked.name || '')
+        }
+
+        function reelAt(offset) {
+            const pool = state.wheelPool
+            if (!pool.length) return '—'
+            const idx = ((state.wheelIndex + offset) % pool.length + pool.length) % pool.length
+            return pool[idx]
+        }
+
+        // ==================================================================
+        // 渲染函数
+        // ==================================================================
+        function renderMode() {
+            const isWheel = state.mode === 'wheel'
+            el.tabWheel.classList.toggle('active', isWheel)
+            el.tabNearby.classList.toggle('active', !isWheel)
+            el.paneWheel.classList.toggle('hidden', !isWheel)
+            el.paneNearby.classList.toggle('hidden', isWheel)
+        }
+
+        function renderWheel() {
+            el.reelPrev.textContent = reelAt(-1)
+            el.reelCurrent.textContent = reelAt(0)
+            el.reelNext.textContent = reelAt(1)
+            el.reelBox.classList.toggle('rolling', state.rolling)
+            el.wheelCountTip.textContent = `${FOOD_IDEAS.length} 个品类，摇到什么都去吃`
+
+            el.btnWheelSpin.disabled = state.rolling
+            el.btnWheelSpin.classList.toggle('breathe', !state.rolling)
+            if (state.rolling) {
+                el.wheelBtnEmoji.textContent = '🎡'
+                el.wheelBtnEmoji.classList.add('shaking')
+                el.wheelBtnTitle.textContent = '转盘转起来了…'
+                el.wheelBtnSub.textContent = '3 秒后停下来'
+            } else {
+                el.wheelBtnEmoji.textContent = '🎲'
+                el.wheelBtnEmoji.classList.remove('shaking')
+                el.wheelBtnTitle.textContent = '摇个想吃的'
+                el.wheelBtnSub.textContent = `羊羊从 ${FOOD_IDEAS.length} 个品类里随手一指`
+            }
+        }
+
+        function renderCategories() {
+            el.categoryList.innerHTML = CATEGORIES.map((cat) => {
+                const activeCls = cat.key === state.activeCategoryKey ? ' active' : ''
+                return `<button type="button" class="cat-btn${activeCls}" data-cat="${cat.key}"><span>${cat.emoji}</span><span>${escapeHtml(cat.label)}</span></button>`
+            }).join('')
+        }
+
+        function renderStatusCard() {
+            el.demoBanner.classList.toggle('hidden', !IS_DEMO_MODE)
+            el.nearbyHint.textContent = IS_DEMO_MODE
+                ? '直接点大按钮也会自动加载演示店铺开摇'
+                : '还没定位也能直接摇，羊羊会先带你去拿位置'
+            el.nearbyFooterText.textContent = IS_DEMO_MODE
+                ? '当前为公开演示模式（模拟数据）· 本地配置高德 Key 可切真实 POI'
+                : '店铺数据来自高德地图实时 POI · 纯前端运行，不登录、不存数据'
+
+            el.btnNearbyShake.disabled = state.busy
+
+            if (state.noticeText) {
+                el.noticeBanner.textContent = `💡 ${state.noticeText}`
+                el.noticeBanner.classList.remove('hidden')
+            } else {
+                el.noticeBanner.classList.add('hidden')
+            }
+
+            if (!state.busy && !state.errorText && !state.located) {
+                el.statusCard.innerHTML = `
+                    <div class="status-row">
+                        <span class="status-emoji wobble">🐑</span>
+                        <div class="status-body">
+                            <p class="status-title">${IS_DEMO_MODE ? '先加载模拟周边店铺' : '先让羊羊知道你在哪'}</p>
+                            <p class="status-sub">${IS_DEMO_MODE ? '演示模式无需定位授权，直接体验筛选与品牌去重' : '授权后只用来搜附近的店，不保存任何东西'}</p>
+                        </div>
+                    </div>
+                    <button id="btn-start-flow" class="btn-gold" type="button">
+                        ${IS_DEMO_MODE ? '📍 加载周边演示店铺' : '📍 获取当前位置'}
+                    </button>
+                `
+                document.getElementById('btn-start-flow').addEventListener('click', () => startFlow(false))
+                return
+            }
+
+            if (state.busy) {
+                el.statusCard.innerHTML = `
+                    <div class="status-row">
+                        <span class="status-emoji shaking">🐑</span>
+                        <div class="status-body">
+                            <p class="status-title">${escapeHtml(state.busyText)}</p>
+                            <p class="status-sub">${IS_DEMO_MODE ? '正在按分类筛选并执行同品牌去重…' : '第一次会问你要不要允许定位，点「允许」就好'}</p>
+                        </div>
+                    </div>
+                `
+                return
+            }
+
+            if (state.errorText) {
+                el.statusCard.innerHTML = `
+                    <div class="status-row align-top">
+                        <span class="status-emoji">😵</span>
+                        <div class="status-body">
+                            <p class="status-title">羊羊卡住了</p>
+                            <p class="status-sub">${escapeHtml(state.errorText)}</p>
+                        </div>
+                    </div>
+                    <button id="btn-retry-flow" class="btn-gold" type="button">🔄 再试一次</button>
+                `
+                document.getElementById('btn-retry-flow').addEventListener('click', () => startFlow(false))
+                return
+            }
+
+            const radiusKm = SEARCH_RADIUS / 1000
+            const labelHtml = state.searchedLabel ? `「${escapeHtml(state.searchedLabel)}」` : ''
+            const previewNames = state.shops.slice(0, 3).map((s) => s.name).join('、') || '—'
+            let metaText = '周边符合条件的店基本都在这儿了'
+            let metaCls = 'status-meta'
+            if (IS_DEMO_MODE) {
+                metaText = '当前为公开演示数据，已走通完整排序与品牌去重逻辑'
+            } else if (state.loadingMore) {
+                metaText = `🔄 正在继续加载更多店铺…（已 ${state.shops.length} 家）`
+                metaCls = 'status-meta highlight'
+            } else if (state.totalCount > state.shops.length) {
+                metaText = `周边共约 ${state.totalCount} 家，已加载 ${state.shops.length} 家（高德单次能返回的上限）`
+            }
+            const dedupeHtml = state.dedupedCount
+                ? `<p class="status-meta">🧹 已合并 ${state.dedupedCount} 家同品牌分店，每个牌子只留离你最近的那家</p>`
+                : ''
+
+            el.statusCard.innerHTML = `
+                <div class="status-row">
+                    <span class="status-emoji">📍</span>
+                    <div class="status-body">
+                        <p class="status-title">${IS_DEMO_MODE ? '模拟附近' : '附近'} ${radiusKm} 公里找到 ${state.shops.length} 家${labelHtml}店</p>
+                        <p class="status-sub truncate">比如：${escapeHtml(previewNames)}</p>
+                        <p class="${metaCls}">${metaText}</p>
+                        ${dedupeHtml}
+                    </div>
+                </div>
+                <div class="btn-row">
+                    <button id="btn-relocate" class="btn-sub paper" type="button">${IS_DEMO_MODE ? '🔄 重置演示数据' : '🔄 重新定位'}</button>
+                    <button id="btn-research" class="btn-sub card-bg" type="button">🧭 按分类重搜</button>
+                </div>
+            `
+            document.getElementById('btn-relocate').addEventListener('click', () => startFlow(false, true))
+            document.getElementById('btn-research').addEventListener('click', () => startFlow(false, false))
+        }
+
+        function renderModal() {
+            if (!state.showResult) {
+                el.resultModal.classList.add('hidden')
+                return
+            }
+
+            const name = getResultName()
+            const isWheel = state.mode === 'wheel'
+
+            el.modalKicker.textContent = isWheel
+                ? '🎡 转盘停在'
+                : (IS_DEMO_MODE ? '🧪 演示模式 · 羊羊替你选好了' : '🐑 羊羊替你选好了')
+            el.modalName.textContent = name
+            el.modalBadge.textContent = isWheel
+                ? '🐑 今天就来一份这个'
+                : `📍 距离你 ${state.picked.distanceText || '附近'}`
+
+            if (!isWheel && state.picked.address) {
+                el.modalAddress.textContent = state.picked.address
+                el.modalAddress.classList.remove('hidden')
+            } else {
+                el.modalAddress.classList.add('hidden')
+            }
+
+            el.btnMeituan.textContent = isWheel ? `🟡 去美团搜「${name}」` : '🟡 去美团搜这家'
+            el.btnEleme.textContent = isWheel ? `🔵 去饿了么搜「${name}」` : '🔵 去饿了么搜这家'
+            el.btnReroll.textContent = isWheel ? '🎡 不满意，再转一次' : '🎲 不满意，再摇一家'
+
+            el.modalContent.style.animation = 'none'
+            void el.modalContent.offsetWidth
+            el.modalContent.style.animation = ''
+
+            el.resultModal.classList.remove('hidden')
+        }
+
+        function showToast(message) {
+            el.toast.textContent = message
+            el.toast.classList.remove('hidden')
+            clearTimeout(state.toastTimer)
+            state.toastTimer = setTimeout(() => {
+                el.toast.classList.add('hidden')
+            }, 2600)
+        }
+
+        // ==================================================================
+        // 美食大转盘逻辑
+        // ==================================================================
+        function startWheel() {
+            if (state.rolling) return
+            state.showResult = false
+            renderModal()
+            state.wheelPick = ''
+            state.rolling = true
+            renderWheel()
+
+            const startedAt = Date.now()
+            const step = () => {
+                const elapsed = Date.now() - startedAt
+                if (elapsed >= WHEEL_DURATION) {
+                    finishWheel()
+                    return
+                }
+                const progress = elapsed / WHEEL_DURATION
+                const delay = 45 + Math.pow(progress, 3) * 240
+                state.wheelIndex = (state.wheelIndex + 1 + Math.floor(Math.random() * 2)) % state.wheelPool.length
+                renderWheel()
+                state.rollTimer = setTimeout(step, delay)
+            }
+            step()
+        }
+
+        function finishWheel() {
+            clearTimeout(state.rollTimer)
+            state.rolling = false
+
+            let landed = state.wheelPool[state.wheelIndex % state.wheelPool.length]
+            if (landed === state.lastWheelPick && state.wheelPool.length > 1) {
+                state.wheelIndex = (state.wheelIndex + 1) % state.wheelPool.length
+                landed = state.wheelPool[state.wheelIndex]
+            }
+            state.wheelPick = landed
+            state.lastWheelPick = landed
+            renderWheel()
+
+            setTimeout(() => {
+                if (state.wheelPick && state.mode === 'wheel') {
+                    state.showResult = true
+                    renderModal()
+                }
+            }, 340)
+        }
+
+        // ==================================================================
+        // 周边店铺逻辑（演示模式 / 高德 LBS 模式）
+        // ==================================================================
+        function dedupeBrands(list) {
+            if (!DEDUPE_BY_BRAND) return { shops: list.slice(), removed: 0 }
+            const seen = new Set()
+            const kept = []
+            let removed = 0
+            list.slice().sort((a, b) => a.distance - b.distance).forEach((shop) => {
+                if (seen.has(shop.brand)) {
+                    removed += 1
+                    return
+                }
+                seen.add(shop.brand)
+                kept.push(shop)
+            })
+            return { shops: kept, removed }
+        }
+
+        function mergeShops(incoming) {
+            const merged = state.shops.slice()
+            const byId = new Map(merged.map((s) => [s.id, s]))
+            const byBrand = new Map(merged.map((s) => [s.brand, s]))
+
+            incoming.forEach((shop) => {
+                if (byId.has(shop.id)) return
+                if (DEDUPE_BY_BRAND) {
+                    const sameBrand = byBrand.get(shop.brand)
+                    if (sameBrand) {
+                        state.dedupedCount += 1
+                        if (sameBrand.distance <= shop.distance) return
+                        const idx = merged.indexOf(sameBrand)
+                        if (idx > -1) merged.splice(idx, 1, shop)
+                        byId.delete(sameBrand.id)
+                        byId.set(shop.id, shop)
+                        byBrand.set(shop.brand, shop)
+                        return
+                    }
+                }
+                merged.push(shop)
+                byId.set(shop.id, shop)
+                byBrand.set(shop.brand, shop)
+            })
+
+            state.shops = merged.sort((a, b) => a.distance - b.distance)
+        }
+
+        function getPosition() {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    reject(new Error('这个浏览器不支持定位，换 Chrome / Edge / 手机自带浏览器试试'))
+                    return
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => resolve(pos.coords),
+                    (err) => {
+                        const messages = {
+                            1: '定位权限被拒绝了。在浏览器地址栏点一下锁图标，把「位置」改成允许，然后再试一次',
+                            2: '定位失败，检查一下手机 / 电脑的定位服务有没有打开',
+                            3: '定位超时了，可能是网络或信号问题，稍后再试一次'
+                        }
+                        reject(new Error(messages[err.code] || '定位失败了，稍后再试试'))
+                    },
+                    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+                )
+            })
+        }
+
+        function normalizePoi(poi) {
+            const name = (poi.name || '').trim()
+            if (!name) return null
+            let distance = typeof poi.distance === 'number' ? poi.distance : null
+            if (distance === null) {
+                const loc = toLngLatObj(poi.location)
+                distance = loc ? distanceBetweenMeters(state.userLocation, loc) : null
+            }
+            const region = [poi.pname, poi.cityname, poi.adname].filter(Boolean).join('')
+            const street = (poi.address || '').trim()
+            const address = street ? `${region}${street}` : region
+            return {
+                id: poi.id || `${name}|${poi.address || ''}`,
+                name,
+                brand: brandKey(name),
+                address,
+                distance: typeof distance === 'number' ? distance : 0,
+                distanceText: formatDistance(distance),
+                type: poi.type || ''
+            }
+        }
+
+        function runPlaceSearch(AMap, center, keyword, type, pageIndex = 1) {
+            return new Promise((resolve) => {
+                const searcher = new AMap.PlaceSearch({
+                    type: type || '050000',
+                    pageSize: PAGE_SIZE,
+                    pageIndex,
+                    extensions: 'base'
+                })
+                searcher.searchNearBy(keyword || '', center, SEARCH_RADIUS, (status, result) => {
+                    const list = (status === 'complete' && result && result.poiList) ? result.poiList : null
+                    const info = (result && result.info) || status
+                    resolve({
+                        pois: list ? (list.pois || []) : [],
+                        count: list && typeof list.count === 'number' ? list.count : 0,
+                        info,
+                        failed: status === 'error' && info !== 'OK'
+                    })
+                })
+            })
+        }
+
+        async function searchNearby(category, pageIndex = 1) {
+            const AMap = await loadAMap()
+            const center = [state.userLocation.lng, state.userLocation.lat]
+            const keywords = category.keywords && category.keywords.length ? category.keywords : ['']
+            const batches = await Promise.all(
+                keywords.map((kw) => runPlaceSearch(AMap, center, kw, category.type, pageIndex))
+            )
+            if (batches.every((b) => b.failed)) {
+                throw new Error('高德接口返回错误：' + batches[0].info + '（检查一下 Key / 安全密钥 / 域名白名单）')
+            }
+            const merged = []
+            const seen = new Set()
+            batches.forEach((b) => {
+                b.pois.forEach((poi) => {
+                    const key = poi.id || `${poi.name}|${poi.address}`
+                    if (seen.has(key)) return
+                    seen.add(key)
+                    const norm = normalizePoi(poi)
+                    if (norm) merged.push(norm)
+                })
+            })
+            const hasMore = batches.some((b) => b.pois.length >= PAGE_SIZE)
+            const count = batches.reduce((sum, b) => sum + (b.count || 0), 0)
+            return { shops: merged.sort((a, b) => a.distance - b.distance), count, hasMore }
+        }
+
+        async function loadRemainingPages(category, token) {
+            state.loadingMore = true
+            renderStatusCard()
+            try {
+                for (let page = 2; page <= MAX_PAGES; page++) {
+                    if (token !== state.searchSeq) return
+                    const batch = await searchNearby(category, page)
+                    if (token !== state.searchSeq) return
+                    if (!batch.shops.length) break
+                    mergeShops(batch.shops)
+                    renderStatusCard()
+                    if (!batch.hasMore) break
+                }
+            } catch (e) {
+                // 静默结束后台补全
+            } finally {
+                if (token === state.searchSeq) {
+                    state.loadingMore = false
+                    renderStatusCard()
+                }
+            }
+        }
+
+        async function startFlow(autoShake = false, relocate = true) {
+            if (state.busy) return
+            state.busy = true
+            state.errorText = ''
+            state.noticeText = ''
+            state.loadingMore = false
+            const token = ++state.searchSeq
+
+            try {
+                if (IS_DEMO_MODE) {
+                    state.busyText = '羊羊正在翻模拟周边店铺…'
+                    renderStatusCard()
+                    await new Promise((r) => setTimeout(r, 300))
+                    if (token !== state.searchSeq) return
+
+                    const category = getActiveCategory()
+                    const matched = DEMO_SHOPS
+                        .filter((item) => item.categories.includes(category.key))
+                        .map((item) => ({
+                            id: item.id,
+                            name: item.name,
+                            brand: brandKey(item.name),
+                            address: item.address,
+                            distance: item.distance,
+                            distanceText: formatDistance(item.distance),
+                            type: ''
+                        }))
+
+                    const deduped = dedupeBrands(matched)
+                    state.located = true
+                    state.shops = deduped.shops
+                    state.dedupedCount = deduped.removed
+                    state.totalCount = matched.length
+                    state.searchedLabel = category.key === 'all' ? '' : category.label
+                    state.busy = false
+                    renderStatusCard()
+                    if (autoShake) shake()
+                    return
+                }
+
+                if (relocate || !state.userLocation) {
+                    state.busyText = '正在问你借个位置…'
+                    renderStatusCard()
+                    const coords = await getPosition()
+                    state.userLocation = { lng: coords.longitude, lat: coords.latitude }
+                    state.located = true
+                }
+
+                state.busyText = '羊羊正在翻附近的饭馆…'
+                renderStatusCard()
+                const category = getActiveCategory()
+                let first = await searchNearby(category, 1)
+                let usedCategory = category
+
+                if (!first.shops.length && category.key !== 'all') {
+                    usedCategory = CATEGORIES[0]
+                    first = await searchNearby(usedCategory, 1)
+                    if (first.shops.length) {
+                        state.noticeText = `这附近没搜到「${category.label}」，先给你看看全部的餐饮店～`
+                        state.activeCategoryKey = usedCategory.key
+                        renderCategories()
+                    }
+                }
+
+                if (!first.shops.length) {
+                    throw new Error(`这附近 ${SEARCH_RADIUS / 1000} 公里内一家餐厅都没搜到，换个位置或者稍后再试试`)
+                }
+
+                const deduped = dedupeBrands(first.shops)
+                state.shops = deduped.shops
+                state.dedupedCount = deduped.removed
+                state.totalCount = first.count
+                state.searchedLabel = usedCategory.key === 'all' ? '' : usedCategory.label
+                state.busy = false
+                renderStatusCard()
+
+                if (autoShake) shake()
+                if (first.hasMore) loadRemainingPages(usedCategory, token)
+            } catch (err) {
+                state.shops = []
+                state.totalCount = 0
+                state.errorText = (err && err.message) || '出了点小状况，再试一次吧'
+                state.busy = false
+                renderStatusCard()
+            }
+        }
+
+        function pickRandomShop() {
+            const pool = state.shops
+            if (pool.length === 1) return pool[0]
+            const candidates = pool.filter((s) => s.id !== state.lastPickedId)
+            const list = candidates.length ? candidates : pool
+            const picked = list[Math.floor(Math.random() * list.length)]
+            state.lastPickedId = picked.id
+            return picked
+        }
+
+        function shake() {
+            if (!state.shops.length) {
+                startFlow(true, true)
+                return
+            }
+            state.showResult = false
+            state.picked = {}
+            renderModal()
+            setTimeout(() => {
+                state.picked = pickRandomShop()
+                state.showResult = true
+                renderModal()
+            }, 130)
+        }
+
+        // ==================================================================
+        // 一键跳端外卖 APP & 复制店名
+        // ==================================================================
+        function watchAppLaunch(appLabel) {
+            clearTimeout(state.appTimer)
+            const startedAt = Date.now()
+            state.appTimer = setTimeout(() => {
+                if (document.visibilityState === 'visible' && Date.now() - startedAt < 3000) {
+                    showToast(`${appLabel} 好像没被唤起：确认手机上装了 ${appLabel}，或者点下面的「复制名字」手动搜`)
+                }
+            }, 1600)
+        }
+
+        function openMeituan() {
+            const keyword = getResultName()
+            if (!keyword) return
+            watchAppLaunch('美团')
+            window.location.href = 'imeituan://www.meituan.com/search?q=' + encodeURIComponent(keyword)
+        }
+
+        function openEleme() {
+            const keyword = getResultName()
+            if (!keyword) return
+            watchAppLaunch('饿了么')
+            window.location.href = 'eleme://search?keyword=' + encodeURIComponent(keyword)
+        }
+
+        async function copyName() {
+            const name = getResultName()
+            if (!name) return
+            try {
+                await navigator.clipboard.writeText(name)
+                showToast('名字已复制，去外卖 APP 里粘贴搜索吧')
+            } catch (e) {
+                const input = document.createElement('textarea')
+                input.value = name
+                input.style.position = 'fixed'
+                input.style.opacity = '0'
+                document.body.appendChild(input)
+                input.select()
+                try { document.execCommand('copy') } catch (err) {}
+                document.body.removeChild(input)
+                showToast('名字已复制，去外卖 APP 里粘贴搜索吧')
+            }
+        }
+
+        // ==================================================================
+        // 事件绑定 & 初始化
+        // ==================================================================
+        function switchMode(nextMode) {
+            if (state.mode === nextMode) return
+            state.mode = nextMode
+            state.showResult = false
+            renderMode()
+            renderModal()
+        }
+
+        el.tabWheel.addEventListener('click', () => switchMode('wheel'))
+        el.tabNearby.addEventListener('click', () => switchMode('nearby'))
+        el.btnWheelSpin.addEventListener('click', startWheel)
+        el.btnNearbyShake.addEventListener('click', shake)
+
+        el.categoryList.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-cat]')
+            if (!btn) return
+            const key = btn.getAttribute('data-cat')
+            if (state.activeCategoryKey === key) return
+            state.activeCategoryKey = key
+            renderCategories()
+            if (state.located) startFlow(false, false)
+        })
+
+        el.btnModalClose.addEventListener('click', () => {
+            state.showResult = false
+            renderModal()
+        })
+        el.btnMeituan.addEventListener('click', openMeituan)
+        el.btnEleme.addEventListener('click', openEleme)
+        el.btnReroll.addEventListener('click', () => {
+            if (state.mode === 'nearby') shake()
+            else startWheel()
+        })
+        el.btnCopy.addEventListener('click', copyName)
+
+        // 首次渲染
+        renderMode()
+        renderWheel()
+        renderCategories()
+        renderStatusCard()
+    </script>
+</body>
+</html>
