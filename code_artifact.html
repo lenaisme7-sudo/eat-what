@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF6F0">
+    <title>懒羊羊 · 躺着决定今天吃什么</title>
+
+    <!-- ================================================================
+        高德地图 JS API 引入方式，二选一：
+
+        【方式 A｜默认已启用】页尾用 loadAMap() 动态懒加载，
+          Key 写在页尾脚本的 AMAP_KEY 常量里，换成你自己的即可。
+
+        【方式 B｜静态引入】把下面这行注释放开（Key 记得也换成你自己的）：
+          注意：高德 2.0 的安全密钥必须在 API 脚本加载之前挂到 window 上，
+          所以静态引入时，这一行要放在页面底部脚本的前面。
+
+        <script src="https://webapi.amap.com/maps?v=2.0&key=YOUR_AMAP_KEY&plugin=AMap.PlaceSearch"></script>
+        ================================================================ -->
+
+    <!-- 结果弹窗的美食图，提前预热，摇出来就能立刻看到 -->
+    <link rel="preload" as="image" href="https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        /* 奶油纸面 + 点点纹理，手帐质感 */
+        .paper-dots {
+            background-color: #FAF6F0;
+            background-image: radial-gradient(rgba(44, 44, 44, 0.07) 1px, transparent 1px);
+            background-size: 14px 14px;
+        }
+        /* 小羊微微摇摆 */
+        .wobble { animation: wobble 3s ease-in-out infinite; }
+        @keyframes wobble {
+            0%, 100% { transform: rotate(-6deg); }
+            50% { transform: rotate(6deg); }
+        }
+        /* 摇一摇按钮呼吸 */
+        .breathe { animation: breathe 2.6s ease-in-out infinite; }
+        @keyframes breathe {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+        /* 结果弹窗弹出 */
+        .pop-in { animation: popIn 0.42s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes popIn {
+            0% { transform: scale(0.75) rotate(-4deg); opacity: 0; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        /* 摇奖中的抖动 */
+        .shaking { animation: shaking 0.5s linear infinite; }
+        @keyframes shaking {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-6px, 2px) rotate(-4deg); }
+            75% { transform: translate(6px, -2px) rotate(4deg); }
+        }
+        .fade-in { animation: fadeIn 0.28s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        /* 转盘滚动时的糊感，停下来的那一刻最爽 */
+        .reel-rolling { filter: blur(0.7px); }
+        /* 分类 Tag 横向滚动不显示滚动条 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="paper-dots text-[#2C2C2C] antialiased">
+    <div id="app" class="max-w-md mx-auto min-h-screen flex flex-col border-x-[3px] border-[#2C2C2C]">
+
+        <!-- ==================== 顶部：标题 + 双模式切换 ==================== -->
+        <div class="sticky top-0 z-30">
+            <header class="bg-[#4A3018] text-[#FAF6F0] border-b-[3px] border-[#2C2C2C] px-5 py-4">
+                <div class="flex items-center justify-center gap-2">
+                    <span class="text-2xl wobble inline-block">🐑</span>
+                    <h1 class="text-2xl font-black tracking-tight">懒羊羊</h1>
+                </div>
+                <p class="text-center text-[11px] font-black tracking-[0.2em] text-[#E9B949] mt-1">躺着也别纠结吃啥</p>
+            </header>
+
+            <!-- 双模式切换 -->
+            <div class="bg-[#FAF6F0] border-b-[3px] border-[#2C2C2C] px-4 py-2.5">
+                <div class="flex gap-2 p-1 bg-[#FFFDF9] border-[3px] border-[#2C2C2C] rounded-[16px_10px_18px_12px] shadow-[3px_3px_0px_#2C2C2C]">
+                    <button @click="switchMode('wheel')"
+                            class="flex-1 py-2.5 text-sm font-black rounded-[12px_7px_14px_9px] transition active:translate-x-[2px] active:translate-y-[2px]"
+                            :class="mode === 'wheel' ? 'bg-[#4A3018] text-[#FAF6F0] shadow-[2px_2px_0px_#2C2C2C]' : 'text-[#2C2C2C]/50 hover:bg-[#FFF3D6]'">
+                        🎡 美食大转盘
+                    </button>
+                    <button @click="switchMode('nearby')"
+                            class="flex-1 py-2.5 text-sm font-black rounded-[12px_7px_14px_9px] transition active:translate-x-[2px] active:translate-y-[2px]"
+                            :class="mode === 'nearby' ? 'bg-[#4A3018] text-[#FAF6F0] shadow-[2px_2px_0px_#2C2C2C]' : 'text-[#2C2C2C]/50 hover:bg-[#FFF3D6]'">
+                        📍 摇周边店铺
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <main v-if="mode === 'nearby'" class="flex-1 flex flex-col gap-5 px-5 py-5 fade-in">
+
+            <!-- 在线演示模式提示（未配置高德 Key 时显示） -->
+            <p v-if="isDemoMode" class="text-[11px] font-black bg-[#FFF3D6] border-2 border-[#2C2C2C] rounded-[12px_7px_14px_9px] shadow-[3px_3px_0px_#2C2C2C] px-3 py-2.5 leading-relaxed">
+                🧪 当前为在线演示模式（已脱敏移除高德 Key），使用内置模拟店铺体验完整交互；本地配置高德 Key 后可启用真实周边 LBS 检索。
+            </p>
+
+            <!-- ==================== 分类 Tag ==================== -->
+            <section>
+                <div class="flex items-end justify-between mb-2.5">
+                    <h2 class="text-sm font-black">今天想吃点</h2>
+                    <span class="text-[11px] font-black text-[#2C2C2C]/40">点一下换关键词</span>
+                </div>
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <button v-for="category in categories" :key="category.key" @click="selectCategory(category.key)"
+                            class="shrink-0 flex items-center gap-1.5 px-3.5 py-2 text-sm font-black border-[3px] border-[#2C2C2C] rounded-[14px_8px_16px_9px] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+                            :class="activeCategoryKey === category.key
+                                ? 'bg-[#4A3018] text-[#FAF6F0] shadow-[3px_3px_0px_#2C2C2C]'
+                                : 'bg-[#FFFDF9] text-[#2C2C2C] shadow-[3px_3px_0px_#2C2C2C] hover:bg-[#FFF3D6]'">
+                        <span>{{ category.emoji }}</span>
+                        <span>{{ category.label }}</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- ==================== 状态卡 / 获取位置 ==================== -->
+            <section class="bg-[#FFFDF9] border-[3px] border-[#2C2C2C] rounded-[22px_10px_24px_12px] shadow-[4px_4px_0px_#2C2C2C] p-4">
+
+                <!-- 正常流程：还没开始 -->
+                <div v-if="!busy && !errorText && !located">
+                    <div class="flex items-center gap-3">
+                        <span class="text-3xl wobble inline-block">🐑</span>
+                        <div>
+                            <p class="text-sm font-black">{{ isDemoMode ? '先加载一批模拟周边店铺' : '先让羊羊知道你在哪' }}</p>
+                            <p class="text-[11px] font-bold text-[#2C2C2C]/50 mt-1">
+                                {{ isDemoMode ? '演示模式无需定位权限，可直接体验分类筛选与品牌去重' : '授权后只用来搜附近的店，不保存任何东西' }}
+                            </p>
+                        </div>
+                    </div>
+                    <button @click="startFlow(false)"
+                            class="w-full mt-3 bg-[#E9B949] text-[#2C2C2C] border-[3px] border-[#2C2C2C] rounded-[16px_9px_18px_11px] shadow-[4px_4px_0px_#2C2C2C] py-3.5 font-black transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none">
+                        {{ isDemoMode ? '🧪 加载模拟周边店铺' : '📍 获取当前位置' }}
+                    </button>
+                </div>
+
+                <!-- 加载中 -->
+                <div v-else-if="busy" class="flex items-center gap-3">
+                    <span class="text-3xl inline-block shaking">🐑</span>
+                    <div>
+                        <p class="text-sm font-black">{{ busyText }}</p>
+                        <p class="text-[11px] font-bold text-[#2C2C2C]/50 mt-1">
+                            {{ isDemoMode ? '正在生成模拟周边店铺池…' : '第一次会问你要不要允许定位，点「允许」就好' }}
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 出错 -->
+                <div v-else-if="errorText">
+                    <div class="flex items-start gap-3">
+                        <span class="text-3xl">😵</span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-black">羊羊卡住了</p>
+                            <p class="text-[11px] font-bold text-[#2C2C2C]/60 mt-1 leading-relaxed">{{ errorText }}</p>
+                        </div>
+                    </div>
+                    <button @click="startFlow(false)"
+                            class="w-full mt-3 bg-[#E9B949] text-[#2C2C2C] border-[3px] border-[#2C2C2C] rounded-[16px_9px_18px_11px] shadow-[4px_4px_0px_#2C2C2C] py-3.5 font-black transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none">
+                        🔄 再试一次
+                    </button>
+                </div>
+
+                <!-- 成功 -->
+                <div v-else>
+                    <div class="flex items-center gap-3">
+                        <span class="text-3xl">{{ isDemoMode ? '🧪' : '📍' }}</span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-black">
+                                附近 {{ searchRadiusKm }} 公里找到 {{ shops.length }} 家<span v-if="searchedLabel">「{{ searchedLabel }}」</span>店<span v-if="isDemoMode">（演示）</span>
+                            </p>
+                            <p class="text-[11px] font-bold text-[#2C2C2C]/50 mt-1 truncate">
+                                比如：{{ previewNames }}
+                            </p>
+                            <p class="text-[11px] font-bold mt-1 leading-relaxed"
+                               :class="loadingMore ? 'text-[#4A3018]' : 'text-[#2C2C2C]/35'">
+                                <template v-if="loadingMore">🔄 正在继续加载更多店铺…（已 {{ shops.length }} 家）</template>
+                                <template v-else-if="isDemoMode">已启用内置模拟数据集，可直接摇一摇体验</template>
+                                <template v-else-if="totalCount > shops.length">周边共约 {{ totalCount }} 家，已加载 {{ shops.length }} 家（高德单次能返回的上限）</template>
+                                <template v-else>周边符合条件的店基本都在这儿了</template>
+                            </p>
+                            <p v-if="dedupedCount" class="text-[11px] font-bold text-[#2C2C2C]/35 mt-1">
+                                🧹 已合并 {{ dedupedCount }} 家同品牌分店，每个牌子只留离你最近的那家
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <button @click="startFlow(false, true)"
+                                class="flex-1 bg-[#FAF6F0] border-[3px] border-[#2C2C2C] rounded-[14px_8px_16px_9px] shadow-[3px_3px_0px_#2C2C2C] py-2.5 text-xs font-black transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none">
+                            {{ isDemoMode ? '🔄 重新加载演示数据' : '🔄 重新定位' }}
+                        </button>
+                        <button @click="startFlow(false, false)"
+                                class="flex-1 bg-[#FFFDF9] border-[3px] border-[#2C2C2C] rounded-[14px_8px_16px_9px] shadow-[3px_3px_0px_#2C2C2C] py-2.5 text-xs font-black transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none">
+                            🧭 按分类重搜
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 中性提示（例如分类没搜到，自动退回全部） -->
+            <p v-if="noticeText" class="text-[11px] font-black bg-[#EDF1E4] border-2 border-[#2C2C2C] rounded-[12px_7px_14px_9px] shadow-[3px_3px_0px_#2C2C2C] px-3 py-2.5 leading-relaxed fade-in">
+                💡 {{ noticeText }}
+            </p>
+
+            <!-- ==================== 摇一摇主按钮 ==================== -->
+            <section class="flex-1 flex flex-col items-center justify-center py-4">
+                <button @click="shake" :disabled="busy"
+                        class="breathe w-56 h-56 rounded-full bg-[#4A3018] text-[#FAF6F0] border-[4px] border-[#2C2C2C] shadow-[8px_8px_0px_#2C2C2C] flex flex-col items-center justify-center transition hover:-rotate-3 active:translate-x-[5px] active:translate-y-[5px] active:shadow-[3px_3px_0px_#2C2C2C] disabled:opacity-40 disabled:cursor-not-allowed">
+                    <span class="text-6xl mb-2">🎲</span>
+                    <span class="text-xl font-black tracking-[0.1em]">摇一家具体店铺</span>
+                    <span class="text-[11px] font-bold text-[#FAF6F0]/60 mt-2 px-6 text-center leading-relaxed">羊羊随机帮你挑，挑完直接跳外卖</span>
+                </button>
+
+                <p class="mt-6 text-[11px] font-black text-[#2C2C2C]/45 text-center leading-relaxed">
+                    {{ isDemoMode ? '直接点大按钮，会自动加载演示数据并摇出一家店' : '还没定位也能直接摇，羊羊会先带你去拿位置' }}
+                </p>
+            </section>
+
+            <!-- 底部说明 -->
+            <footer class="text-center pb-2">
+                <div class="tape-line mb-3" style="height:3px;background-image:linear-gradient(to right,#2C2C2C 55%,transparent 0%);background-size:14px 3px;background-repeat:repeat-x;opacity:.3;"></div>
+                <p class="text-[10px] font-bold text-[#2C2C2C]/35 leading-relaxed">
+                    {{ isDemoMode ? '当前为公开演示模式 · 本地配置高德 Key 后可切换真实 POI 检索' : '店铺数据来自高德地图实时 POI · 纯前端运行，不登录、不存数据' }}
+                </p>
+            </footer>
+        </main>
+
+        <!-- ==================== 模式二：美食大转盘（纯本地，不用定位） ==================== -->
+        <main v-else class="flex-1 flex flex-col gap-5 px-5 py-5 fade-in">
+
+            <!-- 滚动橱窗 -->
+            <section>
+                <div class="flex items-end justify-between mb-2.5">
+                    <h2 class="text-sm font-black">🎡 今天想吃哪一口</h2>
+                    <span class="text-[11px] font-black text-[#2C2C2C]/40">不用定位 · 纯本地</span>
+                </div>
+
+                <div class="bg-[#FFFDF9] border-[3px] border-[#2C2C2C] rounded-[22px_10px_24px_12px] shadow-[4px_4px_0px_#2C2C2C] p-4">
+                    <div class="bg-[#FAF6F0] border-[3px] border-[#2C2C2C] rounded-[18px_10px_20px_12px] shadow-[3px_3px_0px_#2C2C2C] py-5 overflow-hidden"
+                         :class="rolling ? 'reel-rolling' : ''">
+                        <p class="text-center text-xs font-black text-[#2C2C2C]/25 truncate px-4">{{ reelPrev }}</p>
+                        <p class="text-center text-3xl font-black my-3 truncate px-3 transition-colors"
+                           :class="rolling ? 'text-[#4A3018]' : 'text-[#2C2C2C]'">
+                            {{ reelCurrent }}
+                        </p>
+                        <p class="text-center text-xs font-black text-[#2C2C2C]/25 truncate px-4">{{ reelNext }}</p>
+                    </div>
+                    <p class="text-[11px] font-bold text-[#2C2C2C]/40 mt-3">{{ foodIdeas.length }} 个品类，摇到什么都去吃</p>
+                </div>
+            </section>
+
+            <!-- 转盘主按钮 -->
+            <section class="flex-1 flex flex-col items-center justify-center py-4">
+                <button @click="startWheel" :disabled="rolling"
+                        class="w-56 h-56 rounded-full bg-[#4A3018] text-[#FAF6F0] border-[4px] border-[#2C2C2C] shadow-[8px_8px_0px_#2C2C2C] flex flex-col items-center justify-center transition hover:rotate-6 active:translate-x-[5px] active:translate-y-[5px] active:shadow-[3px_3px_0px_#2C2C2C] disabled:opacity-60 disabled:cursor-wait"
+                        :class="rolling ? '' : 'breathe'">
+                    <template v-if="rolling">
+                        <span class="text-5xl mb-2 inline-block shaking">🎡</span>
+                        <span class="text-lg font-black">转盘转起来了…</span>
+                        <span class="text-[11px] font-bold text-[#FAF6F0]/60 mt-2 px-6 text-center leading-relaxed">3 秒后停下来</span>
+                    </template>
+                    <template v-else>
+                        <span class="text-6xl mb-2">🎲</span>
+                        <span class="text-xl font-black tracking-[0.1em]">摇个想吃的</span>
+                        <span class="text-[11px] font-bold text-[#FAF6F0]/60 mt-2 px-6 text-center leading-relaxed">羊羊从 {{ foodIdeas.length }} 个品类里随手一指</span>
+                    </template>
+                </button>
+
+                <p class="mt-6 text-[11px] font-black text-[#2C2C2C]/45 text-center leading-relaxed">
+                    不想研究店名的时候，就用这个
+                </p>
+            </section>
+
+            <!-- 底部说明 -->
+            <footer class="text-center pb-2">
+                <div class="tape-line mb-3" style="height:3px;background-image:linear-gradient(to right,#2C2C2C 55%,transparent 0%);background-size:14px 3px;background-repeat:repeat-x;opacity:.3;"></div>
+                <p class="text-[10px] font-bold text-[#2C2C2C]/35 leading-relaxed">
+                    转盘品类是本地内置清单 · 不联网也能摇
+                </p>
+            </footer>
+        </main>
+
+        <!-- ==================== 抽奖结果（fixed 全屏居中 + 美食图 + 深色遮罩） ==================== -->
+        <div v-if="showResult" class="fixed inset-0 z-50 flex items-center justify-center p-5">
+
+            <!-- 背景：极具食欲的美食图 -->
+            <img src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80"
+                 alt="" aria-hidden="true" onerror="this.style.display='none'"
+                 class="absolute inset-0 w-full h-full object-cover">
+            <!-- 深色遮罩 -->
+            <div class="absolute inset-0 bg-[#2C2C2C]/75"></div>
+
+            <!-- 关闭 -->
+            <button @click="showResult = false"
+                    class="absolute top-5 right-5 z-20 w-11 h-11 flex items-center justify-center bg-[#FAF6F0] text-[#2C2C2C] border-[3px] border-[#2C2C2C] rounded-[12px_7px_14px_8px] shadow-[3px_3px_0px_#2C2C2C] font-black transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none">
+                ✕
+            </button>
+
+            <div class="relative z-10 w-full max-w-sm text-center text-white pop-in">
+                <p class="text-[11px] font-black tracking-[0.3em] text-[#E9B949]">
+                    {{ mode === 'wheel' ? '🎡 转盘停在' : '🐑 羊羊替你选好了' }}
+                </p>
+
+                <!-- 巨大的店名 -->
+                <h2 class="text-4xl font-black leading-tight mt-4 break-words drop-shadow-[0_3px_0_rgba(0,0,0,0.45)]">
+                    {{ resultName }}
+                </h2>
+
+                <!-- 周边模式显示距离，转盘模式显示一句心情 -->
+                <p v-if="mode === 'nearby'"
+                   class="inline-block mt-4 bg-[#E9B949] text-[#2C2C2C] border-[3px] border-[#2C2C2C] rounded-[14px_8px_16px_10px] shadow-[4px_4px_0px_#2C2C2C] px-4 py-2 text-sm font-black">
+                    📍 距离你 {{ picked.distanceText }}
+                </p>
+                <p v-else
+                   class="inline-block mt-4 bg-[#E9B949] text-[#2C2C2C] border-[3px] border-[#2C2C2C] rounded-[14px_8px_16px_10px] shadow-[4px_4px_0px_#2C2C2C] px-4 py-2 text-sm font-black">
+                    🐑 今天就来一份这个
+                </p>
+
+                <p v-if="mode === 'nearby' && picked.address" class="mt-3 text-[11px] font-bold text-white/70 leading-relaxed px-2">
+                    {{ picked.address }}
+                </p>
+
+                <!-- 一键跳端 -->
+                <div class="mt-8 space-y-3">
+                    <button @click="openMeituan"
+                            class="w-full bg-[#FFC300] text-[#2C2C2C] border-[3px] border-[#2C2C2C] rounded-[18px_10px_20px_12px] shadow-[5px_5px_0px_#2C2C2C] py-4 text-lg font-black transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none break-words">
+                        {{ meituanLabel }}
+                    </button>
+                    <button @click="openEleme"
+                            class="w-full bg-[#0C8CFF] text-white border-[3px] border-[#2C2C2C] rounded-[18px_10px_20px_12px] shadow-[5px_5px_0px_#2C2C2C] py-4 text-lg font-black transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none break-words">
+                        {{ elemeLabel }}
+                    </button>
+                    <button @click="mode === 'nearby' ? shake() : startWheel()"
+                            class="w-full bg-white/15 text-white border-[3px] border-white/80 rounded-[18px_10px_20px_12px] py-3 text-sm font-black backdrop-blur-sm transition active:translate-x-[2px] active:translate-y-[2px]">
+                        {{ mode === 'nearby' ? '🎲 不满意，再摇一家' : '🎡 不满意，再转一次' }}
+                    </button>
+                </div>
+
+                <button @click="copyName" class="mt-4 text-[11px] font-bold text-white/60 underline decoration-2 underline-offset-4">
+                    没唤起 APP？点这里复制名字
+                </button>
+            </div>
+        </div>
+
+        <!-- 轻提示 -->
+        <div v-if="toast" class="fixed left-1/2 -translate-x-1/2 bottom-10 z-[60] max-w-[85%] bg-[#2C2C2C] text-[#FAF6F0] border-[3px] border-[#2C2C2C] rounded-[14px_8px_16px_10px] shadow-[4px_4px_0px_#4A3018] px-4 py-3 text-xs font-black fade-in leading-relaxed">
+            {{ toast }}
+        </div>
+    </div>
+
+    <script>
+        // ==================================================================
+        // 高德地图配置（公开仓库已脱敏）
+        // 如需本地启用真实 LBS 检索，请替换为自己的 Key 与安全密钥：
+        // 高德开放平台控制台 → 应用管理 → 创建应用 → 添加 Web端(JS API) Key
+        // ==================================================================
+        const AMAP_KEY = 'YOUR_AMAP_KEY'
+        const AMAP_SECURITY_CODE = 'YOUR_AMAP_SECURITY_CODE'
+
+        // 检测是否已配置真实的高德 Key（未配置时自动降级为内置模拟演示模式）
+        function isAmapConfigured() {
+            return Boolean(
+                AMAP_KEY &&
+                AMAP_SECURITY_CODE &&
+                !AMAP_KEY.startsWith('YOUR_') &&
+                !AMAP_SECURITY_CODE.startsWith('YOUR_')
+            )
+        }
+
+        // 搜索半径：6 公里
+        const SEARCH_RADIUS = 6000
+        // 单页条数：高德上限就是 50
+        const PAGE_SIZE = 50
+        // 最多往后翻几页：50 × 5 = 单次最多 250 家
+        const MAX_PAGES = 5
+        // 同一品牌只留最近的一家（星巴克多家分店 → 只留离你最近那家）
+        const DEDUPE_BY_BRAND = true
+
+        // 高德 JS API 2.0 要求：安全密钥必须在 API 脚本加载「之前」挂到 window 上
+        if (isAmapConfigured()) {
+            window._AMapSecurityConfig = { securityJsCode: AMAP_SECURITY_CODE }
+        }
+
+        let amapLoadingPromise = null
+        /**
+         * 懒加载高德 JS API 2.0，并按需补齐插件
+         * @param {string[]} plugins 例如 ['AMap.PlaceSearch']
+         */
+        function loadAMap(plugins = ['AMap.PlaceSearch']) {
+            if (window.AMap) {
+                if (!plugins.length) return Promise.resolve(window.AMap)
+                return new Promise((resolve) => window.AMap.plugin(plugins, () => resolve(window.AMap)))
+            }
+            if (amapLoadingPromise) return amapLoadingPromise
+            amapLoadingPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script')
+                script.src = `https://webapi.amap.com/maps?v=2.0&key=${AMAP_KEY}&plugin=${plugins.join(',')}`
+                script.async = true
+                script.onload = () => {
+                    window.AMap ? resolve(window.AMap) : reject(new Error('高德地图脚本加载了但没初始化，检查一下 Key 是否有效'))
+                }
+                script.onerror = () => {
+                    amapLoadingPromise = null
+                    reject(new Error('高德地图脚本加载失败，检查一下网络后重试'))
+                }
+                document.head.appendChild(script)
+            })
+            return amapLoadingPromise
+        }
+
+        // ==================================================================
+        // 分类 Tag → 高德搜索参数
+        // ==================================================================
+        const CATEGORIES = [
+            { key: 'all', label: '全部', emoji: '🍽️', type: '050000', keywords: [] },
+            { key: 'noodle', label: '粉面', emoji: '🍜', type: '050000', keywords: ['面馆', '米线', '米粉'] },
+            { key: 'fastfood', label: '快餐', emoji: '🍔', type: '050300', keywords: [] },
+            { key: 'light', label: '轻食', emoji: '🥗', type: '050000', keywords: ['轻食', '沙拉'] },
+            { key: 'milktea', label: '奶茶', emoji: '🧋', type: '050000', keywords: ['奶茶', '茶饮'] }
+        ]
+
+        // ==================================================================
+        // 在线演示模式内置模拟店铺（包含同品牌分店，用于演示品牌去重逻辑）
+        // ==================================================================
+        const DEMO_SHOPS = [
+            { id: 'demo-1', name: '陈香贵兰州牛肉面(科技园店)', address: '高新南一道 18 号 1 层', distance: 320, category: 'noodle' },
+            { id: 'demo-2', name: '陈香贵兰州牛肉面(万象天地店)', address: '深南大道 9668 号 B1 层', distance: 1450, category: 'noodle' },
+            { id: 'demo-3', name: '阿甘锅盔·酸辣粉(地铁口店)', address: '科苑路 22 号地下商业街', distance: 480, category: 'noodle' },
+            { id: 'demo-4', name: '肥韬香港金牌茶餐厅', address: '海天二路 14 号软件产业基地', distance: 650, category: 'fastfood' },
+            { id: 'demo-5', name: '麦当劳(科兴科学园店)', address: '科苑路 15 号科兴科学园 B 栋', distance: 260, category: 'fastfood' },
+            { id: 'demo-6', name: '麦当劳(软件基地店)', address: '学府路 88 号 1 楼', distance: 1180, category: 'fastfood' },
+            { id: 'demo-7', name: '老乡鸡(高新中店)', address: '高新中二道 10 号', distance: 540, category: 'fastfood' },
+            { id: 'demo-8', name: 'Wagas 沃歌斯(轻食沙拉)', address: '深南大道 9028 号 L1 层', distance: 720, category: 'light' },
+            { id: 'demo-9', name: '超能鹿战队减脂轻食', address: '白石路 38 号 2 层', distance: 890, category: 'light' },
+            { id: 'demo-10', name: '霸王茶姬(科技园旗舰店)', address: '科苑南路 3176 号', distance: 210, category: 'milktea' },
+            { id: 'demo-11', name: '霸王茶姬(海岸城店)', address: '文心五路 33 号', distance: 2300, category: 'milktea' },
+            { id: 'demo-12', name: '喜茶(万象天地店)', address: '深南大道 9668 号', distance: 1380, category: 'milktea' },
+            { id: 'demo-13', name: '一点点(科苑店)', address: '科苑北路 6 号', distance: 610, category: 'milktea' },
+            { id: 'demo-14', name: '太二酸菜鱼(高新店)', address: '科技中一路 19 号', distance: 950, category: 'all' },
+            { id: 'demo-15', name: '农耕记湖南土菜', address: '粤海街道科技南十二路', distance: 1120, category: 'all' }
+        ]
+
+        // ==================================================================
+        // 美食大转盘：数据源（纯本地，不联网、不用定位）
+        // ==================================================================
+        const FOOD_IDEAS = [
+            '奶茶', '麻辣烫', '炸鸡', '螺蛳粉', '烧烤', '汉堡', '酸辣粉', '米线', '炸串', '水果捞',
+            '烤冷面', '麻辣香锅', '花甲粉', '炸鸡排', '冒菜', '寿司', '鸭脖', '烤串', '杨枝甘露', '小火锅',
+            '重庆小面', '韩式炸鸡', '卤味', '披萨', '土豆粉', '关东煮', '鸡米花', '热干面', '臭豆腐', '柠檬茶',
+            '麻辣拌', '过桥米线', '烤肉', '锅贴', '冰粉', '新疆炒米粉', '盐酥鸡', '意面', '凉皮', '串串香',
+            '花甲', '炸鸡架', '云吞', '砂锅米线', '小龙虾', '咖啡', '鸡锁骨', '炒河粉', '肉夹馍', '章鱼小丸子',
+            '轻食沙拉', '烤鱼', '凉面', '卤鸡爪', '三明治', '馄饨', '炒米粉', '紫菜包饭', '生煎', '油泼面',
+            '宽粉', '烤肠', '炸酥肉', '热狗', '日式拉面', '牛蛙', '凉菜', '果茶', '炒面', '小笼包',
+            '锡纸花甲粉', '韩式年糕', '炸鸡柳', '饺子', '烤面筋', '炒花甲', '甜品蛋糕', '鸡胸肉沙拉', '咖喱鱼蛋', '兰州牛肉面',
+            '狼牙土豆', '炸年糕', '冰淇淋', '炒田螺', '烧仙草', '生蚝', '刀削面', '拌面', '芝士年糕', '扇贝',
+            '桂林米粉', '抄手', '煎饼果子', '炸酱面', '湖南米粉', '铁板鱿鱼', '手抓饼', '鸡蛋灌饼', '旋转小火锅', '炸鸡汉堡'
+        ]
+
+        // 转盘滚动时长（毫秒）
+        const WHEEL_DURATION = 3000
+
+        // ==================================================================
+        // 工具函数
+        // ==================================================================
+        function distanceBetweenMeters(a, b) {
+            const earthRadius = 6371000
+            const toRad = (deg) => (deg * Math.PI) / 180
+            const dLat = toRad(b.lat - a.lat)
+            const dLng = toRad(b.lng - a.lng)
+            const lat1 = toRad(a.lat)
+            const lat2 = toRad(b.lat)
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2
+            return 2 * earthRadius * Math.asin(Math.sqrt(h))
+        }
+
+        function formatDistance(meters) {
+            if (typeof meters !== 'number' || Number.isNaN(meters)) return '附近'
+            return meters < 1000 ? `${Math.round(meters)} 米` : `${(meters / 1000).toFixed(1)} 公里`
+        }
+
+        function toLngLatObj(location) {
+            if (!location) return null
+            if (typeof location.lng === 'number' && typeof location.lat === 'number') {
+                return { lng: location.lng, lat: location.lat }
+            }
+            if (typeof location === 'string' && location.includes(',')) {
+                const [lng, lat] = location.split(',').map(Number)
+                if (!Number.isNaN(lng) && !Number.isNaN(lat)) return { lng, lat }
+            }
+            return null
+        }
+
+        /**
+         * 把店名归一成「品牌名」，用来判断是不是同一个牌子：
+         *   星巴克(世纪汇店) / 星巴克（陆家嘴店） / 星巴克·张江店 / 星巴克店  →  星巴克
+         */
+        function brandKey(rawName) {
+            let name = (rawName || '').trim()
+            name = name.replace(/[（(【\[][^）)】\]]*[）)】\]]/g, '')
+            name = name.replace(/[·・\-—–][^·・\-—–]*店$/, '')
+            name = name.replace(/(直营店|加盟店|连锁店|旗舰店|概念店|体验店|分店|门店|店)$/, '')
+            return name.replace(/[\s·・\-—–]/g, '').toLowerCase()
+        }
+
+        const { createApp } = Vue
+
+        createApp({
+            data() {
+                const demo = !isAmapConfigured()
+                return {
+                    // 未配置高德 Key 时，默认进入纯本地「美食大转盘」，保证打开即用
+                    isDemoMode: demo,
+                    mode: demo ? 'wheel' : 'nearby',
+
+                    // —— 分类 ——
+                    categories: CATEGORIES,
+                    activeCategoryKey: 'all',
+
+                    // —— 定位与结果 ——
+                    userLocation: null,
+                    located: false,
+                    shops: [],
+                    searchedLabel: '',
+
+                    // —— 状态 ——
+                    busy: false,
+                    busyText: '',
+                    searchSeq: 0,
+                    loadingMore: false,
+                    totalCount: 0,
+                    dedupedCount: 0,
+                    errorText: '',
+                    noticeText: '',
+
+                    // —— 抽奖 ——
+                    showResult: false,
+                    picked: {},
+                    lastPickedId: '',
+
+                    // —— 美食大转盘 ——
+                    foodIdeas: FOOD_IDEAS,
+                    wheelPool: FOOD_IDEAS.slice(),
+                    wheelIndex: 0,
+                    wheelPick: '',
+                    lastWheelPick: '',
+                    rolling: false,
+
+                    // —— 轻提示 ——
+                    toast: ''
+                }
+            },
+            computed: {
+                activeCategory() {
+                    return this.categories.find((item) => item.key === this.activeCategoryKey) || this.categories[0]
+                },
+                previewNames() {
+                    return this.shops.slice(0, 3).map((shop) => shop.name).join('、') || '—'
+                },
+                searchRadiusKm() {
+                    return SEARCH_RADIUS / 1000
+                },
+                resultName() {
+                    return this.mode === 'wheel' ? this.wheelPick : (this.picked.name || '')
+                },
+                meituanLabel() {
+                    return this.mode === 'wheel' ? `🟡 去美团搜「${this.resultName}」` : '🟡 去美团搜这家'
+                },
+                elemeLabel() {
+                    return this.mode === 'wheel' ? `🔵 去饿了么搜「${this.resultName}」` : '🔵 去饿了么搜这家'
+                },
+                reelPrev() {
+                    return this.reelAt(-1)
+                },
+                reelCurrent() {
+                    return this.reelAt(0)
+                },
+                reelNext() {
+                    return this.reelAt(1)
+                }
+            },
+            mounted() {
+                this.initWheel()
+            },
+            methods: {
+                switchMode(nextMode) {
+                    if (this.mode === nextMode) return
+                    this.mode = nextMode
+                    this.showResult = false
+                },
+
+                // ----------------------------------------------------------
+                // 美食大转盘（纯本地，不联网）
+                // ----------------------------------------------------------
+                initWheel() {
+                    this.wheelPool = FOOD_IDEAS.slice()
+                    this.wheelIndex = Math.floor(Math.random() * this.wheelPool.length)
+                },
+                reelAt(offset) {
+                    const pool = this.wheelPool
+                    if (!pool.length) return '—'
+                    const index = ((this.wheelIndex + offset) % pool.length + pool.length) % pool.length
+                    return pool[index]
+                },
+                startWheel() {
+                    if (this.rolling) return
+                    this.showResult = false
+                    this.wheelPick = ''
+                    this.rolling = true
+
+                    const startedAt = Date.now()
+                    const step = () => {
+                        const elapsed = Date.now() - startedAt
+                        if (elapsed >= WHEEL_DURATION) {
+                            this.finishWheel()
+                            return
+                        }
+                        const progress = elapsed / WHEEL_DURATION
+                        const delay = 45 + Math.pow(progress, 3) * 240
+                        this.wheelIndex = (this.wheelIndex + 1 + Math.floor(Math.random() * 2)) % this.wheelPool.length
+                        this.rollTimer = setTimeout(step, delay)
+                    }
+                    step()
+                },
+                finishWheel() {
+                    clearTimeout(this.rollTimer)
+                    this.rolling = false
+
+                    let landed = this.wheelPool[this.wheelIndex % this.wheelPool.length]
+                    if (landed === this.lastWheelPick && this.wheelPool.length > 1) {
+                        landed = this.wheelPool[(this.wheelIndex + 1) % this.wheelPool.length]
+                    }
+                    this.wheelPick = landed
+                    this.lastWheelPick = landed
+
+                    setTimeout(() => {
+                        if (this.wheelPick) this.showResult = true
+                    }, 340)
+                },
+
+                // ----------------------------------------------------------
+                // 主流程：定位 → 搜周边 → （可选）直接摇一次
+                // ----------------------------------------------------------
+                async startFlow(autoShake = false, relocate = true) {
+                    if (this.busy) return
+                    this.busy = true
+                    this.errorText = ''
+                    this.noticeText = ''
+                    this.loadingMore = false
+                    const token = ++this.searchSeq
+
+                    try {
+                        // 在线演示模式：使用内置模拟数据，跳过真实定位和高德接口
+                        if (this.isDemoMode) {
+                            this.busyText = '羊羊正在翻模拟周边饭馆…'
+                            await new Promise((resolve) => setTimeout(resolve, 380))
+                            this.located = true
+                            const category = this.activeCategory
+                            const filtered = category.key === 'all'
+                                ? DEMO_SHOPS
+                                : DEMO_SHOPS.filter((item) => item.category === category.key)
+                            const normalized = filtered.map((item) => ({
+                                id: item.id,
+                                name: item.name,
+                                brand: brandKey(item.name),
+                                address: item.address,
+                                distance: item.distance,
+                                distanceText: formatDistance(item.distance),
+                                type: item.category
+                            }))
+                            const deduped = this.dedupeBrands(normalized)
+                            this.shops = deduped.shops
+                            this.dedupedCount = deduped.removed
+                            this.totalCount = normalized.length
+                            this.searchedLabel = category.key === 'all' ? '' : category.label
+                            if (autoShake) this.shake()
+                            return
+                        }
+
+                        // 1. HTML5 定位
+                        if (relocate || !this.userLocation) {
+                            this.busyText = '正在问你借个位置…'
+                            const coords = await this.getPosition()
+                            this.userLocation = { lng: coords.longitude, lat: coords.latitude }
+                            this.located = true
+                        }
+
+                        // 2. 高德周边 POI 搜索：先把第 1 页拿出来用
+                        this.busyText = '羊羊正在翻附近的饭馆…'
+                        const category = this.activeCategory
+                        let first = await this.searchNearby(category, 1)
+                        let usedCategory = category
+
+                        // 3. 容错：当前分类搜不到，就退回「全部」
+                        if (!first.shops.length && category.key !== 'all') {
+                            usedCategory = this.categories[0]
+                            first = await this.searchNearby(usedCategory, 1)
+                            if (first.shops.length) {
+                                this.noticeText = `这附近没搜到「${category.label}」，先给你看看全部的餐饮店～`
+                                this.activeCategoryKey = usedCategory.key
+                            }
+                        }
+
+                        if (!first.shops.length) {
+                            throw new Error(`这附近 ${SEARCH_RADIUS / 1000} 公里内一家餐厅都没搜到，换个位置或者稍后再试试`)
+                        }
+
+                        const deduped = this.dedupeBrands(first.shops)
+                        this.shops = deduped.shops
+                        this.dedupedCount = deduped.removed
+                        this.totalCount = first.count
+                        this.searchedLabel = usedCategory.key === 'all' ? '' : usedCategory.label
+
+                        if (autoShake) this.shake()
+
+                        // 4. 后台继续补全剩余页
+                        if (first.hasMore) this.loadRemainingPages(usedCategory, token)
+                    } catch (error) {
+                        this.shops = []
+                        this.totalCount = 0
+                        this.errorText = (error && error.message) || '出了点小状况，再试一次吧'
+                    } finally {
+                        this.busy = false
+                    }
+                },
+
+                async loadRemainingPages(category, token) {
+                    this.loadingMore = true
+                    try {
+                        for (let page = 2; page <= MAX_PAGES; page++) {
+                            if (token !== this.searchSeq) return
+                            const batch = await this.searchNearby(category, page)
+                            if (token !== this.searchSeq) return
+                            if (!batch.shops.length) break
+                            this.mergeShops(batch.shops)
+                            if (!batch.hasMore) break
+                        }
+                    } catch (error) {
+                        // 静默收场
+                    } finally {
+                        if (token === this.searchSeq) this.loadingMore = false
+                    }
+                },
+
+                mergeShops(incoming) {
+                    const merged = this.shops.slice()
+                    const byId = new Map(merged.map((shop) => [shop.id, shop]))
+                    const byBrand = new Map(merged.map((shop) => [shop.brand, shop]))
+
+                    incoming.forEach((shop) => {
+                        if (byId.has(shop.id)) return
+
+                        if (DEDUPE_BY_BRAND) {
+                            const sameBrand = byBrand.get(shop.brand)
+                            if (sameBrand) {
+                                this.dedupedCount += 1
+                                if (sameBrand.distance <= shop.distance) return
+                                const index = merged.indexOf(sameBrand)
+                                if (index > -1) merged.splice(index, 1, shop)
+                                byId.delete(sameBrand.id)
+                                byId.set(shop.id, shop)
+                                byBrand.set(shop.brand, shop)
+                                return
+                            }
+                        }
+
+                        merged.push(shop)
+                        byId.set(shop.id, shop)
+                        byBrand.set(shop.brand, shop)
+                    })
+
+                    this.shops = merged.sort((a, b) => a.distance - b.distance)
+                },
+
+                dedupeBrands(list) {
+                    if (!DEDUPE_BY_BRAND) return { shops: list.slice(), removed: 0 }
+                    const seen = new Set()
+                    const kept = []
+                    let removed = 0
+                    list.slice().sort((a, b) => a.distance - b.distance).forEach((shop) => {
+                        if (seen.has(shop.brand)) {
+                            removed += 1
+                            return
+                        }
+                        seen.add(shop.brand)
+                        kept.push(shop)
+                    })
+                    return { shops: kept, removed }
+                },
+
+                getPosition() {
+                    return new Promise((resolve, reject) => {
+                        if (!navigator.geolocation) {
+                            reject(new Error('这个浏览器不支持定位，换 Chrome / Edge / 手机自带浏览器试试'))
+                            return
+                        }
+                        navigator.geolocation.getCurrentPosition(
+                            (position) => resolve(position.coords),
+                            (error) => {
+                                const messages = {
+                                    1: '定位权限被拒绝了。在浏览器地址栏点一下锁图标，把「位置」改成允许，然后再试一次',
+                                    2: '定位失败，检查一下手机 / 电脑的定位服务有没有打开',
+                                    3: '定位超时了，可能是网络或信号问题，稍后再试一次'
+                                }
+                                reject(new Error(messages[error.code] || '定位失败了，稍后再试试'))
+                            },
+                            { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+                        )
+                    })
+                },
+
+                async searchNearby(category, pageIndex = 1) {
+                    const AMap = await loadAMap()
+                    const center = [this.userLocation.lng, this.userLocation.lat]
+                    const keywords = category.keywords && category.keywords.length ? category.keywords : ['']
+
+                    const batches = await Promise.all(
+                        keywords.map((keyword) => this.runPlaceSearch(AMap, center, keyword, category.type, pageIndex))
+                    )
+
+                    if (batches.every((batch) => batch.failed)) {
+                        throw new Error('高德接口返回错误：' + batches[0].info + '（检查一下 Key / 安全密钥 / 域名白名单）')
+                    }
+
+                    const merged = []
+                    const seen = new Set()
+                    batches.forEach((batch) => {
+                        batch.pois.forEach((poi) => {
+                            const key = poi.id || `${poi.name}|${poi.address}`
+                            if (seen.has(key)) return
+                            seen.add(key)
+                            const normalized = this.normalizePoi(poi)
+                            if (normalized) merged.push(normalized)
+                        })
+                    })
+
+                    const hasMore = batches.some((batch) => batch.pois.length >= PAGE_SIZE)
+                    const count = batches.reduce((sum, batch) => sum + (batch.count || 0), 0)
+
+                    return { shops: merged.sort((a, b) => a.distance - b.distance), count, hasMore }
+                },
+
+                runPlaceSearch(AMap, center, keyword, type, pageIndex = 1) {
+                    return new Promise((resolve) => {
+                        const searcher = new AMap.PlaceSearch({
+                            type: type || '050000',
+                            pageSize: PAGE_SIZE,
+                            pageIndex: pageIndex,
+                            extensions: 'base'
+                        })
+                        searcher.searchNearBy(keyword || '', center, SEARCH_RADIUS, (status, result) => {
+                            const list = (status === 'complete' && result && result.poiList) ? result.poiList : null
+                            const info = (result && result.info) || status
+                            resolve({
+                                pois: list ? (list.pois || []) : [],
+                                count: list && typeof list.count === 'number' ? list.count : 0,
+                                info,
+                                failed: status === 'error' && info !== 'OK'
+                            })
+                        })
+                    })
+                },
+
+                normalizePoi(poi) {
+                    const name = (poi.name || '').trim()
+                    if (!name) return null
+
+                    let distance = typeof poi.distance === 'number' ? poi.distance : null
+                    if (distance === null) {
+                        const location = toLngLatObj(poi.location)
+                        distance = location ? distanceBetweenMeters(this.userLocation, location) : null
+                    }
+
+                    const region = [poi.pname, poi.cityname, poi.adname].filter(Boolean).join('')
+                    const street = (poi.address || '').trim()
+                    const address = street ? `${region}${street}` : region
+
+                    return {
+                        id: poi.id || `${name}|${poi.address || ''}`,
+                        name,
+                        brand: brandKey(name),
+                        address,
+                        distance: typeof distance === 'number' ? distance : 0,
+                        distanceText: formatDistance(distance),
+                        type: poi.type || ''
+                    }
+                },
+
+                // ----------------------------------------------------------
+                // 摇一摇
+                // ----------------------------------------------------------
+                shake() {
+                    if (!this.shops.length) {
+                        this.startFlow(true, true)
+                        return
+                    }
+                    this.showResult = false
+                    this.picked = {}
+                    setTimeout(() => {
+                        this.picked = this.pickRandomShop()
+                        this.showResult = true
+                    }, 130)
+                },
+                pickRandomShop() {
+                    const pool = this.shops
+                    if (pool.length === 1) return pool[0]
+                    const candidates = pool.filter((shop) => shop.id !== this.lastPickedId)
+                    const list = candidates.length ? candidates : pool
+                    const picked = list[Math.floor(Math.random() * list.length)]
+                    this.lastPickedId = picked.id
+                    return picked
+                },
+
+                // ----------------------------------------------------------
+                // 一键跳端外卖 APP（URL Scheme）
+                // ----------------------------------------------------------
+                openMeituan() {
+                    const keyword = this.resultName
+                    if (!keyword) return
+                    this.watchAppLaunch('美团')
+                    window.location.href = 'imeituan://www.meituan.com/search?q=' + encodeURIComponent(keyword)
+                },
+                openEleme() {
+                    const keyword = this.resultName
+                    if (!keyword) return
+                    this.watchAppLaunch('饿了么')
+                    window.location.href = 'eleme://search?keyword=' + encodeURIComponent(keyword)
+                },
+                watchAppLaunch(appLabel) {
+                    clearTimeout(this.appTimer)
+                    const startedAt = Date.now()
+                    this.appTimer = setTimeout(() => {
+                        if (document.visibilityState === 'visible' && Date.now() - startedAt < 3000) {
+                            this.showToast(`${appLabel} 好像没被唤起：确认手机上装了 ${appLabel}，或者点下面的「复制店名」手动搜`)
+                        }
+                    }, 1600)
+                },
+                async copyName() {
+                    const name = this.resultName
+                    if (!name) return
+                    try {
+                        await navigator.clipboard.writeText(name)
+                        this.showToast('名字已复制，去外卖 APP 里粘贴搜索吧')
+                    } catch (error) {
+                        const input = document.createElement('textarea')
+                        input.value = name
+                        input.style.position = 'fixed'
+                        input.style.opacity = '0'
+                        document.body.appendChild(input)
+                        input.select()
+                        try { document.execCommand('copy') } catch (e) { /* 忽略 */ }
+                        document.body.removeChild(input)
+                        this.showToast('名字已复制，去外卖 APP 里粘贴搜索吧')
+                    }
+                },
+
+                selectCategory(key) {
+                    if (this.activeCategoryKey === key) return
+                    this.activeCategoryKey = key
+                    if (this.located) this.startFlow(false, false)
+                },
+
+                showToast(message) {
+                    this.toast = message
+                    clearTimeout(this.toastTimer)
+                    this.toastTimer = setTimeout(() => { this.toast = '' }, 2600)
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
